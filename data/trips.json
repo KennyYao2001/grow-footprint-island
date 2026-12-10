@@ -1,0 +1,232 @@
+[
+  {
+    "id": "seed-2024-zermatt",
+    "title": "马特洪峰日照金山",
+    "location": "瑞士 · 采尔马特",
+    "date": "2024.02",
+    "lat": 46.0207,
+    "lng": 7.7491,
+    "biome": "mountain",
+    "regionStyle": "europe",
+    "landmarkSprite": "none",
+    "note": "日出前十分钟，雪峰的东壁突然被点燃成一块滚烫的琥珀。",
+    "photos": [
+      {
+        "id": "p-z1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231e3a5f%22%2F%3E%3Cstop%20offset%3D%2250%25%22%20stop-color%3D%22%23d97757%22%2F%3E%3Cstop%20offset%3D%2275%25%22%20stop-color%3D%22%23fde68a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231e293b%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpolygon%20points%3D%2290%2C480%20390%2C115%20680%2C480%22%20fill%3D%22%23334155%22%2F%3E%3Cpolygon%20points%3D%22390%2C115%20460%2C295%20412%2C420%20368%2C265%22%20fill%3D%22%23fcd34d%22%2F%3E%3Cpolygon%20points%3D%220%2C460%20240%2C340%20520%2C470%20800%2C350%20800%2C600%200%2C600%22%20fill%3D%22%231e293b%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "LEICA Q3 · 28mm · f/5.6 · 1/500s"
+      },
+      {
+        "id": "p-z2",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23e0f2fe%22%2F%3E%3Cstop%20offset%3D%2252%25%22%20stop-color%3D%22%237dd3fc%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230f766e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpolygon%20points%3D%220%2C335%20230%2C175%20450%2C295%20660%2C155%20800%2C320%20800%2C380%200%2C380%22%20fill%3D%22%23475569%22%2F%3E%3Crect%20y%3D%22370%22%20width%3D%22800%22%20height%3D%22230%22%20fill%3D%22%2314b8a6%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "LEICA Q3 · 28mm · f/4.0 · 1/800s"
+      }
+    ],
+    "createdAt": 1707000000000
+  },
+  {
+    "id": "seed-2024-santorini",
+    "title": "爱琴海蓝白日落",
+    "location": "希腊 · 圣托里尼",
+    "date": "2024.06",
+    "lat": 36.3932,
+    "lng": 25.4615,
+    "biome": "coast",
+    "regionStyle": "tropical",
+    "landmarkSprite": "santorini-greece",
+    "note": "海风吹过蓝顶教堂的钟楼，整片海面泛起温柔的蜜桃金。",
+    "photos": [
+      {
+        "id": "p-s1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338bdf8%22%2F%3E%3Cstop%20offset%3D%2260%25%22%20stop-color%3D%22%230284c7%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230369a1%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Crect%20x%3D%22140%22%20y%3D%22300%22%20width%3D%22520%22%20height%3D%22300%22%20rx%3D%2224%22%20fill%3D%22%23fffbeb%22%2F%3E%3Ccircle%20cx%3D%22310%22%20cy%3D%22295%22%20r%3D%2278%22%20fill%3D%22%231d4ed8%22%2F%3E%3Ccircle%20cx%3D%22500%22%20cy%3D%22270%22%20r%3D%2292%22%20fill%3D%22%232563eb%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "RICOH GR IIIx · 40mm · f/2.8"
+      }
+    ],
+    "createdAt": 1718000000000
+  },
+  {
+    "id": "seed-2024-banff",
+    "title": "梦莲湖畔冷杉林",
+    "location": "加拿大 · 班夫",
+    "date": "2024.08",
+    "lat": 51.3217,
+    "lng": -116.186,
+    "biome": "forest",
+    "regionStyle": "nordic",
+    "landmarkSprite": "none",
+    "note": "穿过高大的冷杉林，翡翠色的冰川湖突然摊开在眼前。",
+    "photos": [
+      {
+        "id": "p-f1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23052e16%22%2F%3E%3Cstop%20offset%3D%2258%25%22%20stop-color%3D%22%2314532d%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23064e3b%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpolygon%20points%3D%22140%2C480%20220%2C200%20300%2C480%22%20fill%3D%22%23166534%22%2F%3E%3Cpolygon%20points%3D%22320%2C480%20410%2C160%20500%2C480%22%20fill%3D%22%2315803d%22%2F%3E%3Cpolygon%20points%3D%22510%2C480%20600%2C210%20690%2C480%22%20fill%3D%22%23166534%22%2F%3E%3Crect%20y%3D%22460%22%20width%3D%22800%22%20height%3D%22140%22%20fill%3D%22%230f766e%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "SONY A7R V · 35mm · f/4.0"
+      }
+    ],
+    "createdAt": 1723000000000
+  },
+  {
+    "id": "seed-2024-kyoto",
+    "title": "伏见稻荷清晨薄雾",
+    "location": "日本 · 京都",
+    "date": "2024.11",
+    "lat": 35.0116,
+    "lng": 135.7681,
+    "biome": "heritage",
+    "regionStyle": "east-asia",
+    "landmarkSprite": "fuji-japan",
+    "note": "清晨六点的鸟居还没有游客，薄雾里只有朱红与落叶的声音。",
+    "photos": [
+      {
+        "id": "p-k1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%232a1615%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%237c2d12%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231c1210%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Crect%20x%3D%22275%22%20y%3D%22165%22%20width%3D%2226%22%20height%3D%22335%22%20fill%3D%22%23dc2626%22%2F%3E%3Crect%20x%3D%22499%22%20y%3D%22165%22%20width%3D%2226%22%20height%3D%22335%22%20fill%3D%22%23dc2626%22%2F%3E%3Crect%20x%3D%22225%22%20y%3D%22152%22%20width%3D%22350%22%20height%3D%2226%22%20fill%3D%22%23dc2626%22%2F%3E%3Crect%20x%3D%22250%22%20y%3D%22212%22%20width%3D%22300%22%20height%3D%2218%22%20fill%3D%22%23b91c1c%22%2F%3E%3Crect%20x%3D%22218%22%20y%3D%22142%22%20width%3D%22364%22%20height%3D%2213%22%20fill%3D%22%23171717%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "FUJI GFX 100S · 55mm · f/2.8"
+      }
+    ],
+    "createdAt": 1731000000000
+  },
+  {
+    "id": "seed-2024-iceland",
+    "title": "冰河湖极光之夜",
+    "location": "冰岛 · 雷克雅未克",
+    "date": "2024.12",
+    "lat": 64.1466,
+    "lng": -21.9426,
+    "biome": "wonder",
+    "regionStyle": "nordic",
+    "landmarkSprite": "none",
+    "note": "零下八度的冰河湖边，极光像丝绸一样在头顶无声展开。",
+    "photos": [
+      {
+        "id": "p-i1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23020617%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%230b2533%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2304111a%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpath%20d%3D%22M0%2C150%20Q260%2C55%20520%2C130%20T800%2C90%20L800%2C190%20Q540%2C220%20280%2C175%20T0%2C210%20Z%22%20fill%3D%22%2334d399%22%20opacity%3D%220.45%22%2F%3E%3Cpolygon%20points%3D%220%2C420%20240%2C260%20460%2C360%20660%2C240%20800%2C360%20800%2C430%200%2C430%22%20fill%3D%22%23091521%22%2F%3E%3Crect%20y%3D%22425%22%20width%3D%22800%22%20height%3D%22175%22%20fill%3D%22%230c2f3a%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "SONY A7R V · 24mm · f/1.4 · 4.0s"
+      }
+    ],
+    "createdAt": 1734000000000
+  },
+  {
+    "id": "seed-2025-tokyo",
+    "title": "涩谷霓虹雨夜",
+    "location": "日本 · 东京",
+    "date": "2025.01",
+    "lat": 35.6762,
+    "lng": 139.6503,
+    "biome": "city",
+    "regionStyle": "metro",
+    "landmarkSprite": "liberty-nyc",
+    "note": "涩谷站外下起细雨，霓虹把柏油路面涂成一块流动的调色盘。",
+    "photos": [
+      {
+        "id": "p-t1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23090d1f%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%23191838%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23090b12%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Crect%20x%3D%22210%22%20y%3D%22130%22%20width%3D%2218%22%20height%3D%22100%22%20fill%3D%22%23ff3b7a%22%2F%3E%3Crect%20x%3D%22242%22%20y%3D%22168%22%20width%3D%2214%22%20height%3D%2272%22%20fill%3D%22%2300e5ff%22%2F%3E%3Crect%20x%3D%22550%22%20y%3D%22138%22%20width%3D%2218%22%20height%3D%22110%22%20fill%3D%22%23ffaa33%22%2F%3E%3Crect%20x%3D%22585%22%20y%3D%22170%22%20width%3D%2214%22%20height%3D%2282%22%20fill%3D%22%23ff4d94%22%2F%3E%3Crect%20y%3D%22420%22%20width%3D%22800%22%20height%3D%22180%22%20fill%3D%22%230d1122%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "LEICA Q3 · 28mm · f/2.0 · ISO 800"
+      }
+    ],
+    "createdAt": 1736000000000
+  },
+  {
+    "id": "seed-2025-egypt",
+    "title": "吉萨金字塔落日",
+    "location": "埃及 · 开罗",
+    "date": "2025.03",
+    "lat": 29.9792,
+    "lng": 31.1342,
+    "biome": "wonder",
+    "regionStyle": "desert",
+    "landmarkSprite": "pyramid-egypt",
+    "note": "黄沙尽头，五千年的金字塔在落日余晖里安静得像一座巨型沙漏。",
+    "photos": [
+      {
+        "id": "p-e1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23f97316%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%23fbbf24%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23d97706%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpolygon%20points%3D%22120%2C480%20390%2C150%20660%2C480%22%20fill%3D%22%23b45309%22%2F%3E%3Cpolygon%20points%3D%22390%2C150%20480%2C480%20660%2C480%22%20fill%3D%22%2392400e%22%2F%3E%3Crect%20y%3D%22465%22%20width%3D%22800%22%20height%3D%22135%22%20fill%3D%22%23d97706%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "SONY A7R V · 50mm · f/2.8"
+      }
+    ],
+    "createdAt": 1741500000000
+  },
+  {
+    "id": "seed-2025-china",
+    "title": "姑苏园林雨后飞檐",
+    "location": "中国 · 苏州",
+    "date": "2025.05",
+    "lat": 31.2989,
+    "lng": 120.5853,
+    "biome": "heritage",
+    "regionStyle": "east-asia",
+    "landmarkSprite": "pavilion-china",
+    "note": "廊檐滴水叮咚作响，暖黄灯笼刚好在暮色里逐盏亮起。",
+    "photos": [
+      {
+        "id": "p-ch1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%232a1615%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%237c2d12%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231c1210%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Crect%20x%3D%22275%22%20y%3D%22165%22%20width%3D%2226%22%20height%3D%22335%22%20fill%3D%22%23dc2626%22%2F%3E%3Crect%20x%3D%22499%22%20y%3D%22165%22%20width%3D%2226%22%20height%3D%22335%22%20fill%3D%22%23dc2626%22%2F%3E%3Crect%20x%3D%22225%22%20y%3D%22152%22%20width%3D%22350%22%20height%3D%2226%22%20fill%3D%22%23dc2626%22%2F%3E%3Crect%20x%3D%22250%22%20y%3D%22212%22%20width%3D%22300%22%20height%3D%2218%22%20fill%3D%22%23b91c1c%22%2F%3E%3Crect%20x%3D%22218%22%20y%3D%22142%22%20width%3D%22364%22%20height%3D%2213%22%20fill%3D%22%23171717%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "FUJI GFX 100S · 45mm · f/2.0"
+      }
+    ],
+    "createdAt": 1746500000000
+  },
+  {
+    "id": "seed-2025-paris",
+    "title": "塞纳河左岸黄昏",
+    "location": "法国 · 巴黎",
+    "date": "2025.07",
+    "lat": 48.8566,
+    "lng": 2.3522,
+    "biome": "coast",
+    "regionStyle": "europe",
+    "landmarkSprite": "eiffel-paris",
+    "note": "微风拂过塞纳河畔，远处铁塔刚好闪起整点星光。",
+    "photos": [
+      {
+        "id": "p-pa1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231e1b4b%22%2F%3E%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%239d174d%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23f59e0b%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpolygon%20points%3D%22400%2C80%20435%2C380%20490%2C520%20430%2C520%20400%2C420%20370%2C520%20310%2C520%20365%2C380%22%20fill%3D%22%231e1b4b%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "LEICA Q3 · 28mm · f/2.0"
+      },
+      {
+        "id": "p-pa2",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230f172a%22%2F%3E%3Cstop%20offset%3D%2252%25%22%20stop-color%3D%22%231e3a8a%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230284c7%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22560%22%20cy%3D%22210%22%20r%3D%2256%22%20fill%3D%22%23fef08a%22%20opacity%3D%220.85%22%2F%3E%3Crect%20y%3D%22360%22%20width%3D%22800%22%20height%3D%22240%22%20fill%3D%22%230369a1%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "RICOH GR IIIx · 40mm · f/2.8"
+      }
+    ],
+    "createdAt": 1752000000000
+  },
+  {
+    "id": "seed-2025-alps",
+    "title": "阿尔卑斯夏日冰川",
+    "location": "瑞士 · 少女峰",
+    "date": "2025.09",
+    "lat": 46.5475,
+    "lng": 7.9851,
+    "biome": "mountain",
+    "regionStyle": "europe",
+    "landmarkSprite": "none",
+    "note": "盛夏登上三千米雪脊，抬头就是触手可及的棉花糖云海。",
+    "photos": [
+      {
+        "id": "p-al1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23e0f2fe%22%2F%3E%3Cstop%20offset%3D%2252%25%22%20stop-color%3D%22%237dd3fc%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230f766e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpolygon%20points%3D%220%2C335%20230%2C175%20450%2C295%20660%2C155%20800%2C320%20800%2C380%200%2C380%22%20fill%3D%22%23475569%22%2F%3E%3Crect%20y%3D%22370%22%20width%3D%22800%22%20height%3D%22230%22%20fill%3D%22%2314b8a6%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "LEICA Q3 · 28mm · f/5.6"
+      }
+    ],
+    "createdAt": 1757500000000
+  },
+  {
+    "id": "seed-2025-hokkaido",
+    "title": "富良野秋日林间湖",
+    "location": "日本 · 北海道",
+    "date": "2025.11",
+    "lat": 43.3421,
+    "lng": 142.3832,
+    "biome": "forest",
+    "regionStyle": "nordic",
+    "landmarkSprite": "none",
+    "note": "风把松针吹进湖心，安静得像一张正在缓慢旋转的老黑胶。",
+    "photos": [
+      {
+        "id": "p-hk1",
+        "url": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20800%20600%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23052e16%22%2F%3E%3Cstop%20offset%3D%2258%25%22%20stop-color%3D%22%2314532d%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23064e3b%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22800%22%20height%3D%22600%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpolygon%20points%3D%22140%2C480%20220%2C200%20300%2C480%22%20fill%3D%22%23166534%22%2F%3E%3Cpolygon%20points%3D%22320%2C480%20410%2C160%20500%2C480%22%20fill%3D%22%2315803d%22%2F%3E%3Cpolygon%20points%3D%22510%2C480%20600%2C210%20690%2C480%22%20fill%3D%22%23166534%22%2F%3E%3Crect%20y%3D%22460%22%20width%3D%22800%22%20height%3D%22140%22%20fill%3D%22%230f766e%22%2F%3E%3C%2Fsvg%3E",
+        "exif": "SONY A7R V · 35mm · f/2.8"
+      }
+    ],
+    "createdAt": 1762500000000
+  }
+]

@@ -1,0 +1,328 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #f3f7fb;
+  color: #1e293b;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+/* Smooth rounded Flash-style squash & stretch sprout */
+@keyframes growSprout {
+  0% {
+    transform: scale(0.18, 0.08) translateY(22px);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(0.92, 1.14) translateY(-6px);
+    opacity: 1;
+  }
+  72% {
+    transform: scale(1.06, 0.94) translateY(2px);
+    opacity: 1;
+  }
+  88% {
+    transform: scale(0.98, 1.02) translateY(-1px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1, 1) translateY(0);
+    opacity: 1;
+  }
+}
+.grow-sprout {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: growSprout 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Fluffy multi-puff dust cloud on build/upgrade */
+@keyframes puffExpand {
+  0% {
+    transform: scale(0.25);
+    opacity: 0.95;
+  }
+  55% {
+    transform: scale(1.35) translateY(-6px);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.2) translateY(-16px);
+    opacity: 0;
+  }
+}
+.puff-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: puffExpand 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Bouncy LEVEL UP badge */
+@keyframes lvUpFloat {
+  0% {
+    transform: translateY(6px) scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    transform: translateY(-8px) scale(1.12);
+    opacity: 1;
+  }
+  78% {
+    transform: translateY(-20px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-32px) scale(0.92);
+    opacity: 0;
+  }
+}
+.lv-float {
+  animation: lvUpFloat 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+/* Soft breathing coastal sea foam */
+@keyframes shoreBreath {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scale(1.024);
+    opacity: 0.22;
+  }
+}
+.shore-breath {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: shoreBreath 3.8s ease-in-out infinite;
+}
+.shore-breath-2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: shoreBreath 3.8s ease-in-out 1.9s infinite;
+}
+
+/* Volumetric chimney smoke */
+@keyframes smokeDrift {
+  0% {
+    transform: translate(0, 0) scale(0.45);
+    opacity: 0.82;
+  }
+  100% {
+    transform: translate(16px, -30px) scale(1.65);
+    opacity: 0;
+  }
+}
+.smoke-1 {
+  animation: smokeDrift 2.6s ease-out infinite;
+}
+.smoke-2 {
+  animation: smokeDrift 2.6s ease-out 1.3s infinite;
+}
+
+/* Sparkling waterfall flow */
+@keyframes waterCascade {
+  0% {
+    stroke-dashoffset: 24;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+.waterfall-flow {
+  stroke-dasharray: 7 5;
+  animation: waterCascade 0.65s linear infinite;
+}
+
+/* Gently swirling maple petals */
+@keyframes petalDrift {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(18px, 34px) rotate(160deg);
+    opacity: 0;
+  }
+}
+.leaf-1 {
+  animation: petalDrift 3.4s ease-in-out infinite;
+}
+.leaf-2 {
+  animation: petalDrift 3.8s ease-in-out 1.5s infinite;
+}
+
+/* Smooth swaying palm tree on satellite islet */
+@keyframes palmSway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+.palm-sway {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: palmSway 4.2s ease-in-out infinite;
+}
+
+/* Soft drifting clouds */
+@keyframes cloudFloat {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(18px);
+  }
+}
+.cloud-1 {
+  animation: cloudFloat 11s ease-in-out infinite;
+}
+.cloud-2 {
+  animation: cloudFloat 14s ease-in-out -5s infinite;
+}
+
+/* Aurora veil shimmer */
+@keyframes auroraVeil {
+  0%,
+  100% {
+    opacity: 0.52;
+    transform: translateX(0) scaleY(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateX(14px) scaleY(1.06);
+  }
+}
+.aurora-anim {
+  animation: auroraVeil 5.5s ease-in-out infinite;
+}
+
+/* Rotating lighthouse beam gently sweeping over sea */
+@keyframes beamSweep {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+    opacity: 0.26;
+  }
+  50% {
+    transform: rotate(20deg);
+    opacity: 0.44;
+  }
+}
+.beam-sweep {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: beamSweep 5.2s ease-in-out infinite;
+}
+
+/* Onky squash-and-stretch bouncy hop */
+@keyframes onkyBounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.04, 0.96);
+  }
+  50% {
+    transform: translateY(-5px) scale(0.95, 1.06);
+  }
+}
+.onky-bounce {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: onkyBounce 0.52s ease-in-out infinite;
+}
+
+/* Floating heart bubble for Onky couple easter egg */
+@keyframes heartPop {
+  0%,
+  70% {
+    transform: translateY(4px) scale(0);
+    opacity: 0;
+  }
+  82% {
+    transform: translateY(-6px) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16px) scale(0.8);
+    opacity: 0;
+  }
+}
+.heart-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: heartPop 5.6s ease-out infinite;
+}
+
+/* Camera flash sparkle */
+@keyframes flashBurst {
+  0% {
+    transform: scale(0.2);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.5);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+.flash-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: flashBurst 0.55s ease-out forwards;
+}
+
+/* Twinkling stars */
+@keyframes starBlink {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+.star-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starBlink 3s ease-in-out infinite;
+}
+
+/* Interactive landmark hover highlight */
+.lm-hit {
+  cursor: pointer;
+  transition: filter 0.2s ease;
+}
+.lm-hit:hover {
+  filter: drop-shadow(0 0 10px rgba(254, 240, 138, 0.9)) brightness(1.05);
+}
+
+/* Classic EYEZMAZE tactile button */
+.grow-btn {
+  box-shadow: 0 3px 0 rgba(30, 41, 59, 0.2);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.grow-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(30, 41, 59, 0.2);
+}
