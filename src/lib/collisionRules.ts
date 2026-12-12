@@ -191,6 +191,13 @@ export interface IslandWorldBlueprint {
     lighthouse: { x: number; z: number };
     fence: { x: number; z: number; rotY: number };
   };
+  /** Dedicated permanent anchors for EYEZMAZE biome LV.2/LV.3 upgrade toys (NEVER shared with trip slots!) */
+  upgradeAnchors: {
+    mushroom: { x: number; z: number; radius: number };
+    vinyl: { x: number; z: number; radius: number };
+    skyscraper: { x: number; z: number; radius: number };
+    chalet: { x: number; z: number; radius: number };
+  };
   satelliteSlots: Array<{ id: string; label: string; x: number; y: number; z: number; rotY: number; radius: number }>;
   onkyHomeSpots: Array<{ id: string; x: number; z: number; radius: number }>;
   onkyBiomeSpots: Record<BiomeType, [number, number, number]>;
@@ -348,6 +355,52 @@ function makeBlueprint(cfg: {
       coastPalm: { x: -2.42, z: 2.56 },
       lighthouse: { x: lighthouse[0], z: lighthouse[1] },
       fence: { x: -2.62, z: -1.78, rotY: 0.58 },
+    },
+    upgradeAnchors: {
+      mushroom:
+        cfg.archetype === "twin-crescent"
+          ? { x: -0.6, z: 1.32, radius: 0.22 }
+          : cfg.archetype === "floating-cloud"
+          ? { x: 0.36, z: 1.2, radius: 0.22 }
+          : cfg.archetype === "canyon-terrace"
+          ? { x: 0.6, z: 1.2, radius: 0.22 }
+          : cfg.archetype === "atoll-ring"
+          ? { x: 0.24, z: 1.32, radius: 0.22 }
+          : cfg.archetype === "volcanic-hotspring" || cfg.archetype === "desert-oasis"
+          ? { x: 0.48, z: 1.08, radius: 0.22 }
+          : cfg.archetype === "winter-glacier"
+          ? { x: 0.24, z: 1.08, radius: 0.22 }
+          : { x: 0.24, z: 1.2, radius: 0.22 },
+      vinyl:
+        cfg.archetype === "twin-crescent"
+          ? { x: 0.48, z: 1.32, radius: 0.22 }
+          : cfg.archetype === "floating-cloud"
+          ? { x: 1.68, z: 0.72, radius: 0.22 }
+          : cfg.archetype === "canyon-terrace"
+          ? { x: 1.8, z: 0.72, radius: 0.22 }
+          : cfg.archetype === "atoll-ring"
+          ? { x: 1.56, z: 0.72, radius: 0.22 }
+          : cfg.archetype === "volcanic-hotspring" || cfg.archetype === "desert-oasis"
+          ? { x: 1.8, z: 2.04, radius: 0.22 }
+          : { x: 1.56, z: 1.92, radius: 0.22 },
+      skyscraper:
+        cfg.archetype === "twin-crescent" || cfg.archetype === "floating-cloud"
+          ? { x: 2.64, z: 1.2, radius: 0.24 }
+          : cfg.archetype === "canyon-terrace"
+          ? { x: 1.56, z: 3.24, radius: 0.24 }
+          : cfg.archetype === "desert-oasis"
+          ? { x: 1.8, z: 0.6, radius: 0.24 }
+          : { x: 2.52, z: 1.32, radius: 0.24 },
+      chalet:
+        cfg.archetype === "classic"
+          ? { x: 0.72, z: -0.36, radius: 0.24 }
+          : cfg.archetype === "twin-crescent"
+          ? { x: -0.84, z: -0.36, radius: 0.24 }
+          : cfg.archetype === "canyon-terrace" || cfg.archetype === "desert-oasis"
+          ? { x: 0.12, z: -0.72, radius: 0.24 }
+          : cfg.archetype === "volcanic-hotspring"
+          ? { x: -1.68, z: -0.72, radius: 0.24 }
+          : { x: 0.6, z: -0.36, radius: 0.24 },
     },
     satelliteSlots: [
       { id: "islet-1", label: "西南卫星浮岛", x: -4.65, y: 0.38, z: 3.35, rotY: 0.52, radius: 0.68 },
@@ -988,6 +1041,11 @@ export function getStaticSceneVolumes(archetype: IslandArchetype): {
     { kind: "cylinder", id: "coast-palm", category: "prop", x: s.coastPalm.x, z: s.coastPalm.z, minY: 0.45, maxY: 1.4, radius: 0.24 },
     { kind: "cylinder", id: "lighthouse", category: "building", x: s.lighthouse.x, z: s.lighthouse.z, minY: 0.45, maxY: 1.75, radius: 0.34 },
     { kind: "cylinder", id: "dock", category: "dock", x: bp.dock.x, z: bp.dock.z, minY: bp.dock.y - 0.1, maxY: bp.dock.y + 0.55, radius: 0.38 },
+    // Permanent Dedicated Biome LV.2/LV.3 Upgrade Toys (NEVER shared with trip slots!)
+    { kind: "cylinder", id: "upgrade-mushroom", category: "prop", x: bp.upgradeAnchors.mushroom.x, z: bp.upgradeAnchors.mushroom.z, minY: 0.45, maxY: 1.05, radius: bp.upgradeAnchors.mushroom.radius },
+    { kind: "cylinder", id: "upgrade-vinyl", category: "prop", x: bp.upgradeAnchors.vinyl.x, z: bp.upgradeAnchors.vinyl.z, minY: 0.45, maxY: 0.92, radius: bp.upgradeAnchors.vinyl.radius },
+    { kind: "cylinder", id: "upgrade-skyscraper", category: "building", x: bp.upgradeAnchors.skyscraper.x, z: bp.upgradeAnchors.skyscraper.z, minY: 0.45, maxY: 1.78, radius: bp.upgradeAnchors.skyscraper.radius },
+    { kind: "cylinder", id: "upgrade-chalet", category: "building", x: bp.upgradeAnchors.chalet.x, z: bp.upgradeAnchors.chalet.z, minY: 0.96, maxY: 1.56, radius: bp.upgradeAnchors.chalet.radius },
     // Tiny-Glade Village Streetlamps
     ...bp.streetLamps.map((l) => ({
       kind: "cylinder" as const,

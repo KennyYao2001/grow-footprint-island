@@ -3704,6 +3704,16 @@ export default function GrowIsland3D({
         g.add(mtn);
         colWorld.register({ id: "mountain", x: bp.mountain.x, z: bp.mountain.z, radius: bp.mountain.baseRadius });
 
+        // Permanent Dedicated Mountain LV.2 Alpine Cabin (NEVER swallowed by trip slots!)
+        if (lv >= 2) {
+          const ch = bp.upgradeAnchors.chalet;
+          const chalet = spawn("townHouse", 0.54, ch.x, 0.96, ch.z, 0.25);
+          if (chalet) {
+            g.add(chalet);
+            colWorld.register({ id: "upgrade-chalet", x: ch.x, z: ch.z, radius: ch.radius + 0.04 });
+          }
+        }
+
         if (lv >= 2) {
           const gCfg = bp.gondola;
           const cablePts = [
@@ -3773,15 +3783,24 @@ export default function GrowIsland3D({
       }
     }
 
-    // ---- 3. CITY (Dedicated non-slot upgrades live in rail/lights/sky; Trip models own city-1..3 permanently!) ----
+    // ---- 3. CITY (Permanent Dedicated LV.3 Sky-Blue Tower; Trip models own city-1..3 permanently!) ----
     {
       const g = groups.city;
       clearGroup(g);
       const lv = island.biomes.city.level;
       triggerSpringIfChanged("city", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
+      if (lv >= 3) {
+        const sk = bp.upgradeAnchors.skyscraper;
+        const skyA = buildClaySkyscraper3D(1.36, 0x7dd3fc, 0xfef3c7);
+        skyA.scale.set(0.76, 0.92, 0.76);
+        skyA.position.set(sk.x, 0.45, sk.z);
+        skyA.rotation.y = -0.4;
+        g.add(skyA);
+        colWorld.register({ id: "upgrade-skyscraper", x: sk.x, z: sk.z, radius: sk.radius + 0.04 });
+      }
     }
 
-    // ---- 4. FOREST (Dedicated Inner Pond + Pine/Oak Grove + Campfire; Trip models own forest-1..2 permanently!) ----
+    // ---- 4. FOREST (Permanent Dedicated Pond + Mushroom Tent + Spinning Vinyl Stump; Trip models own forest-1..2!) ----
     {
       const g = groups.forest;
       clearGroup(g);
@@ -3806,6 +3825,13 @@ export default function GrowIsland3D({
         }
 
         if (lv >= 2) {
+          const mu = bp.upgradeAnchors.mushroom;
+          const mush = buildMushroomTent();
+          mush.scale.setScalar(0.74);
+          mush.position.set(mu.x, 0.45, mu.z);
+          g.add(mush);
+          colWorld.register({ id: "upgrade-mushroom", x: mu.x, z: mu.z, radius: mu.radius + 0.04 });
+
           const pondColor =
             island.archetype === "desert-oasis"
               ? 0x10b981
@@ -3825,6 +3851,16 @@ export default function GrowIsland3D({
         if (extra >= 1) {
           const fire = spawn("campfire", 0.26, sl.pond.x - 0.42, 0.45, sl.pond.z + 0.85);
           if (fire) g.add(fire);
+        }
+
+        if (lv >= 3) {
+          const vn = bp.upgradeAnchors.vinyl;
+          const { group: vinyl, disc } = buildVinylStump();
+          vinyl.scale.setScalar(0.74);
+          vinyl.position.set(vn.x, 0.45, vn.z);
+          g.add(vinyl);
+          colWorld.register({ id: "upgrade-vinyl", x: vn.x, z: vn.z, radius: vn.radius + 0.04 });
+          dynamicRefs.current.vinylDisc = disc;
         }
       }
     }
