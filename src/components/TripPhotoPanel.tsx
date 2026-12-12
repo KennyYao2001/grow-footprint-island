@@ -28,6 +28,8 @@ import {
   Upload,
   Loader2,
   ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 interface TripPhotoPanelProps {
@@ -68,6 +70,7 @@ export default function TripPhotoPanel({
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [mobileCollapsed, setMobileCollapsed] = useState(false);
 
   // Local Studio Inline Editor state
   const [isEditing, setIsEditing] = useState(false);
@@ -88,6 +91,7 @@ export default function TripPhotoPanel({
     setConfirmDeleteId(null);
     setIsEditing(false);
     setEditError(null);
+    setMobileCollapsed(false);
   }, [biome, focusedTripId, tripIdx]);
 
   useEffect(() => {
@@ -513,22 +517,43 @@ export default function TripPhotoPanel({
 
   return (
     <>
-      <div className="w-full md:w-[356px] max-h-[54vh] md:max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-3xl border border-white/80 bg-white/85 backdrop-blur-sm shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3.5 md:p-4 flex flex-col gap-2.5 md:gap-3 text-slate-900">
-        {/* Mobile Bottom-Sheet Pill Handle */}
-        <div className="mx-auto w-10 h-1 rounded-full bg-slate-900/20 md:hidden shrink-0" />
-        {/* Top Row: Badge + Close */}
+      <div className="w-full md:w-[356px] max-h-[43dvh] md:max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-3xl border border-white/80 bg-white/85 backdrop-blur-sm shadow-[0_20px_50px_rgba(15,23,42,0.22)] p-3 md:p-4 flex flex-col gap-2 md:gap-3 text-slate-900">
+        {/* Mobile Collapsible Handle Bar (tap to collapse into mini-bar so 3D model is 100% unobstructed!) */}
+        <button
+          type="button"
+          onClick={() => setMobileCollapsed((v) => !v)}
+          className="md:hidden flex items-center justify-center gap-1.5 -mt-1 py-0.5 text-[10px] font-bold text-slate-500 active:text-slate-800 shrink-0"
+          title={mobileCollapsed ? "展开照片卡片" : "收起卡片看完整 3D 模型"}
+        >
+          <span className="w-8 h-1 rounded-full bg-slate-900/20" />
+          <span className="inline-flex items-center gap-0.5">
+            {mobileCollapsed ? (
+              <>
+                <ChevronUp className="w-3 h-3" />
+                <span>展开原图</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="w-3 h-3" />
+                <span>收起看3D</span>
+              </>
+            )}
+          </span>
+        </button>
+
+        {/* Top Row: Badge + Title + Close */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-400/90 text-stone-900 font-bold shadow-xs">
+              <span className="text-[10px] md:text-[11px] font-mono px-1.5 md:px-2 py-0.5 rounded-full bg-amber-400/90 text-stone-900 font-bold shadow-xs">
                 {level === 3 ? "★ MAX" : `LV.${level}`}
               </span>
-              <span className="text-xs text-slate-700 font-medium truncate">
+              <span className="text-[11px] md:text-xs text-slate-700 font-medium truncate">
                 {displayMeta.icon} {displayMeta.short}
               </span>
               {slotAllocation && (
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  className={`hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     isOverflow
                       ? "bg-slate-200 text-slate-700"
                       : placedInfo.slot.tier === "satellite"
@@ -546,10 +571,10 @@ export default function TripPhotoPanel({
                 </span>
               )}
             </div>
-            <h2 className="text-base font-bold text-slate-900 mt-1.5 leading-snug">
+            <h2 className="text-sm md:text-base font-bold text-slate-900 mt-1 md:mt-1.5 leading-snug truncate md:whitespace-normal">
               {currentTrip.title}
             </h2>
-            <div className="flex items-center gap-1.5 text-xs text-slate-600 mt-0.5 font-mono">
+            <div className="flex items-center gap-1 text-[11px] md:text-xs text-slate-600 mt-0.5 font-mono">
               <MapPin className="w-3 h-3 shrink-0" />
               <span className="truncate">{currentTrip.location}</span>
               <span>·</span>
@@ -566,6 +591,8 @@ export default function TripPhotoPanel({
           </button>
         </div>
 
+        {/* Collapsible Body (always visible on md+ desktop; toggleable on mobile!) */}
+        <div className={`${mobileCollapsed ? "hidden md:flex" : "flex"} flex-col gap-2 md:gap-3`}>
         {/* Multiple trips switcher inside same biome (shows exact model title!) */}
         {trips.length > 1 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -577,7 +604,7 @@ export default function TripPhotoPanel({
                   setPhotoIdx(0);
                   onSelectTripId?.(tr.id);
                 }}
-                className={`px-2.5 py-1 rounded-full text-xs whitespace-nowrap transition ${
+                className={`px-2 py-0.5 md:px-2.5 md:py-1 rounded-full text-[11px] md:text-xs whitespace-nowrap transition ${
                   i === tripIdx
                     ? "bg-slate-900 text-white font-medium"
                     : "bg-white/60 text-slate-700 hover:bg-white/90"
@@ -590,7 +617,7 @@ export default function TripPhotoPanel({
         )}
 
         {/* Pure Original Photo (Zero Filters!) + Editorial Bottom Photography Watermark */}
-        <div className="relative rounded-2xl overflow-hidden bg-slate-950/90 aspect-[4/3] group shadow-inner">
+        <div className="relative rounded-2xl overflow-hidden bg-slate-950/90 h-[142px] sm:h-[172px] md:h-auto md:aspect-[4/3] group shadow-inner shrink-0">
           <img
             src={withBasePath(currentPhoto.url)}
             alt={currentTrip.title}
@@ -645,13 +672,13 @@ export default function TripPhotoPanel({
 
         {/* Travel Note */}
         {currentTrip.note && (
-          <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
+          <p className="text-xs md:text-sm text-slate-800 leading-relaxed line-clamp-2 md:line-clamp-none">
             {currentTrip.note}
           </p>
         )}
 
         {/* Footer EXIF & Actions */}
-        <div className="pt-2.5 border-t border-slate-900/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <div className="pt-2 md:pt-2.5 border-t border-slate-900/10 flex flex-wrap items-center justify-between gap-1.5 md:gap-2 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1 font-mono truncate max-w-full">
             <Camera className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
@@ -753,6 +780,7 @@ export default function TripPhotoPanel({
               </button>
             )}
           </div>
+        </div>
         </div>
       </div>
 

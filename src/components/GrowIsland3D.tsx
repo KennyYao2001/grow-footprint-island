@@ -1076,10 +1076,11 @@ export default function GrowIsland3D({
       const frontX = Math.sin(rotY || 0);
       const frontZ = Math.cos(rotY || 0);
       const { isPortrait } = getOverviewCameraPose();
-      // On portrait phones, frame slightly higher so the landmark sits cleanly above the bottom photo drawer!
-      const lookAt = new THREE.Vector3(x, y + (isPortrait ? 0.15 : 0.56), z);
-      const horizDist = isPortrait ? 13.6 : 10.6;
-      const elevY = isPortrait ? 5.6 : 4.8;
+      // On portrait phones, aim slightly LOWER so the 3D landmark projects cleanly into the UPPER
+      // open showcase window (top ~50% of screen), completely unobstructed above the bottom photo card!
+      const lookAt = new THREE.Vector3(x, y + (isPortrait ? -1.15 : 0.56), z);
+      const horizDist = isPortrait ? 14.2 : 10.6;
+      const elevY = isPortrait ? 4.4 : 4.8;
       const camPos = new THREE.Vector3(
         x + frontX * horizDist,
         y + elevY,
