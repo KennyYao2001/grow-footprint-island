@@ -9,6 +9,7 @@ import {
   TRAIT_META,
   TravelTrait,
 } from "@/types/footprint";
+import { allocateIslandTripSlots, IslandSlotAllocation } from "./islandSlots";
 
 export interface IslandDiversitySummary {
   starRating: 1 | 2 | 3 | 4 | 5;
@@ -45,6 +46,8 @@ export interface ComputedIslandState {
   availableYears: YearSummary[];
   archetype: IslandArchetype;
   tripsOnIsland: FootprintTrip[];
+  /** Collision-safe 12-slot physical placement across all biomes (with smart cross-biome overflow borrowing!) */
+  slotAllocation: IslandSlotAllocation;
   biomes: Record<BiomeType, ComputedBiomeState>;
   // Dynamic Cross-Biome Chemical Reactions
   combos: ComboId[];
@@ -65,14 +68,21 @@ export interface ComputedIslandState {
 const ARCHETYPE_CYCLE: IslandArchetype[] = ARCHETYPE_ORDER;
 
 export function extractYear(trip: FootprintTrip): string {
+  const demoMatch = (trip.date || "").match(/demo\s*(\d+)/i);
+  if (demoMatch) return `Demo ${demoMatch[1]}`;
   const m = (trip.date || "").match(/(20\d{2})/);
   if (m) return m[1];
   return String(new Date(trip.createdAt || Date.now()).getFullYear());
 }
 
-/** Deterministic unique island archetype per year so every year looks completely different! */
+/** Deterministic unique island archetype per year / demo island so every island looks completely different! */
 export function getArchetypeForYear(year: string): IslandArchetype {
-  const num = parseInt(year, 10) || 2025;
+  const demoMatch = year.match(/^demo\s*(\d+)$/i);
+  if (demoMatch) {
+    const idx = Math.max(0, parseInt(demoMatch[1], 10) - 1) % ARCHETYPE_CYCLE.length;
+    return ARCHETYPE_CYCLE[idx];
+  }
+  const num = parseInt(year, 10) || 2026;
   const idx = Math.abs(num - 2024) % ARCHETYPE_CYCLE.length;
   return ARCHETYPE_CYCLE[idx];
 }
@@ -111,7 +121,8 @@ export function computeAnnualIslandState(
   selectedYear: string | null,
   activeBiomesOrder?: BiomeType[],
   endingOverride?: SecretEndingId | null,
-  archetypeOverride?: IslandArchetype | null
+  archetypeOverride?: IslandArchetype | null,
+  visibleTripIds?: string[] | null
 ): ComputedIslandState {
   // Group all trips by Year
   const byYear = new Map<string, FootprintTrip[]>();
@@ -122,7 +133,14 @@ export function computeAnnualIslandState(
     byYear.set(y, list);
   }
 
-  const sortedYears = Array.from(byYear.keys()).sort();
+  const sortedYears = Array.from(byYear.keys()).sort((a, b) => {
+    const da = a.match(/^demo\s*(\d+)$/i);
+    const db = b.match(/^demo\s*(\d+)$/i);
+    if (da && db) return parseInt(da[1], 10) - parseInt(db[1], 10);
+    if (da) return -1;
+    if (db) return 1;
+    return a.localeCompare(b);
+  });
   if (sortedYears.length === 0) {
     const curYear = String(new Date().getFullYear());
     sortedYears.push(curYear);
@@ -140,12 +158,19 @@ export function computeAnnualIslandState(
       ? selectedYear
       : sortedYears[sortedYears.length - 1];
 
-  const tripsOnIsland = [...(byYear.get(year) || [])].sort((a, b) => {
+  const allYearTrips = [...(byYear.get(year) || [])].sort((a, b) => {
     const d = (a.date || "").localeCompare(b.date || "");
     return d !== 0 ? d : a.createdAt - b.createdAt;
   });
 
+  // During chronological playback, reveal strictly the trips built so far in travel-date order!
+  const visibleSet = visibleTripIds ? new Set(visibleTripIds) : null;
+  const tripsOnIsland = visibleSet
+    ? allYearTrips.filter((t) => visibleSet.has(t.id))
+    : allYearTrips;
+
   const archetype = archetypeOverride || getArchetypeForYear(year);
+  const slotAllocation = allocateIslandTripSlots(tripsOnIsland, archetype);
 
   const grouped: Record<BiomeType, FootprintTrip[]> = {
     mountain: [],
@@ -366,6 +391,7 @@ export function computeAnnualIslandState(
     availableYears,
     archetype,
     tripsOnIsland,
+    slotAllocation,
     biomes,
     combos,
     secretEnding,

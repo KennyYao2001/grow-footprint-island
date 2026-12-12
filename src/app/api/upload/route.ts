@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { saveUploadedImage } from "@/lib/storage";
 
 export async function POST(req: NextRequest) {
+  if (process.env.NEXT_PUBLIC_PUBLIC_MODE === "true") {
+    return NextResponse.json({ error: "Public showcase mode is read-only" }, { status: 403 });
+  }
   try {
     const formData = await req.formData();
     const file = formData.get("file");

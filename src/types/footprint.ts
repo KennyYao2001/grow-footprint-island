@@ -29,7 +29,35 @@ export type IslandArchetype =
   | "canyon-terrace"
   | "atoll-ring"
   | "floating-cloud"
-  | "volcanic-hotspring";
+  | "volcanic-hotspring"
+  | "winter-glacier"
+  | "desert-oasis";
+
+export type WorldSurroundingMode =
+  | "ocean"
+  | "lake"
+  | "canyon"
+  | "tropical"
+  | "caldera"
+  | "polar"
+  | "sky"
+  | "desert";
+
+export type MountainShapeKind =
+  | "volcano-crater"
+  | "twin-alpine"
+  | "red-butte"
+  | "tropical-piton"
+  | "sky-crystal"
+  | "caldera-lava"
+  | "glacier-spire"
+  | "sandstone-spire";
+
+export type DockKind =
+  | "harbor-pier"
+  | "sky-airship"
+  | "ice-pier"
+  | "caravan-post";
 
 export type TravelTrait =
   | "modern"
@@ -42,10 +70,12 @@ export type TravelTrait =
 export const ARCHETYPE_ORDER: IslandArchetype[] = [
   "classic",
   "twin-crescent",
+  "floating-cloud",
   "canyon-terrace",
   "atoll-ring",
-  "floating-cloud",
   "volcanic-hotspring",
+  "winter-glacier",
+  "desert-oasis",
 ];
 
 export type ComboId =
@@ -81,6 +111,32 @@ export type ProceduralAssetKind =
   | "bookstore-cafe"
   | "hot-spring-onsen";
 
+export type AiSculptureShape =
+  | "box"
+  | "sphere"
+  | "cylinder"
+  | "cone"
+  | "torus"
+  | "capsule"
+  | "rock"
+  | "arch"
+  | "pyramid"
+  | "dome"
+  | "ring";
+
+export interface AiSculpturePart {
+  id: string;
+  shape: AiSculptureShape;
+  pos: [number, number, number];
+  rot?: [number, number, number];
+  scale?: [number, number, number];
+  /** Primitive dimensions: box=[w,h,d], sphere=[r], cylinder=[rt,rb,h,seg?], cone=[r,h,seg?], torus=[r,tube], capsule=[r,len], rock=[r], arch=[r,tube,arc?], pyramid=[r,h], dome=[r,hScale?], ring=[inR,outR] */
+  args: number[];
+  color: string;
+  emissive?: string;
+  role?: "base" | "main" | "accent" | "roof" | "foliage" | "snow" | "light" | "flag" | "cloud" | "water";
+}
+
 export interface ProceduralAssetRecipe {
   kind: ProceduralAssetKind;
   label: string;
@@ -88,6 +144,10 @@ export interface ProceduralAssetRecipe {
   secondaryColor: string;
   accentColor: string;
   reason?: string;
+  /** True AI-generated & chat-iterated composable 3D sculpture parts! */
+  aiParts?: AiSculpturePart[];
+  /** AI-generated prompt / iteration history summary */
+  aiSummary?: string;
 }
 
 export interface FootprintPhoto {
@@ -115,6 +175,8 @@ export interface FootprintTrip {
   note: string;
   photos: FootprintPhoto[];
   createdAt: number;
+  /** Optional timestamp when user pinned this stop to guarantee a prime island showcase slot */
+  pinnedAt?: number;
 }
 
 export interface BiomeMeta {
@@ -133,15 +195,15 @@ export interface BiomeMeta {
 export const BIOMES: Record<BiomeType, BiomeMeta> = {
   mountain: {
     id: "mountain",
-    icon: "🏔️",
-    label: "山岳 · 雪峰",
-    short: "雪峰高地",
-    zone: "北部高地",
+    icon: "⛰️",
+    label: "山川 · 地貌",
+    short: "山川地貌",
+    zone: "山岳高地",
     stages: ["滑坡胶片筒", "行李箱索道", "遮光罩雪顶 MAX"],
     storyLines: [
       "小黄人背大包爬坡打滑，一屁股撞出半截露出山体的老胶片筒！",
       "山腰架起倒扣硬壳行李箱索道，山风吹得明信片漫天盘旋~",
-      "雪顶像单反遮光罩“咔嚓”旋转裂开，升起黄铜观景顶与日照金山！",
+      "山顶像单反遮光罩“咔嚓”旋转裂开，升起黄铜观景顶与日照金山！",
     ],
     fxCoord: [455, 162],
     onkyStop: [492, 240],
@@ -149,10 +211,10 @@ export const BIOMES: Record<BiomeType, BiomeMeta> = {
   },
   heritage: {
     id: "heritage",
-    icon: "⛩️",
-    label: "古镇 · 人文",
-    short: "古社老城",
-    zone: "西部丘陵",
+    icon: "🏛️",
+    label: "古迹 · 人文",
+    short: "古迹人文",
+    zone: "人文台地",
     stages: ["瓦桥胖锦鲤", "晒片竹竿檐", "折纸走马灯 MAX"],
     storyLines: [
       "小橘人踩翘青瓦把红灯笼弹上屋檐，桥下冒出黏土胖锦鲤围观！",
@@ -165,10 +227,10 @@ export const BIOMES: Record<BiomeType, BiomeMeta> = {
   },
   city: {
     id: "city",
-    icon: "🏙️",
-    label: "都市 · 夜景",
-    short: "霓虹城区",
-    zone: "东部广场",
+    icon: "🌆",
+    label: "都市 · 烟火",
+    short: "都市烟火",
+    zone: "城邦广场",
     stages: ["拿铁柏油路", "拍立得建楼", "变焦天台秀 MAX"],
     storyLines: [
       "小黄人端咖啡狂奔急刹，泼出的发光拿铁拉花自动凝固成柏油路！",
@@ -181,10 +243,10 @@ export const BIOMES: Record<BiomeType, BiomeMeta> = {
   },
   forest: {
     id: "forest",
-    icon: "🌲",
-    label: "森林 · 湖泊",
-    short: "林间河谷",
-    zone: "中部河谷",
+    icon: "🌿",
+    label: "生态 · 田园",
+    short: "生态田园",
+    zone: "中央河谷",
     stages: ["钓起防水机", "波点蘑菇营", "年轮唱片机 MAX"],
     storyLines: [
       "小黄人在翡翠湖甩竿，竟钓起一台长满青苔还会吐水泡的防水胶片机！",
@@ -198,9 +260,9 @@ export const BIOMES: Record<BiomeType, BiomeMeta> = {
   coast: {
     id: "coast",
     icon: "⛵",
-    label: "海滨 · 港湾",
-    short: "南岸港湾",
-    zone: "南部海湾",
+    label: "滨水 · 港湾",
+    short: "滨水港湾",
+    zone: "港湾岸线",
     stages: ["抢镜胖海鸥", "行李箱冲浪", "白帆放映院 MAX"],
     storyLines: [
       "小黄人趴沙滩举长焦等日落，被黏土海鸥一屁股压歪镜头！",
@@ -213,10 +275,10 @@ export const BIOMES: Record<BiomeType, BiomeMeta> = {
   },
   wonder: {
     id: "wonder",
-    icon: "🌌",
-    label: "奇观 · 极光",
-    short: "观星崖台",
-    zone: "西北高崖",
+    icon: "✨",
+    label: "奇观 · 梦境",
+    short: "奇观梦境",
+    zone: "奇观高崖",
     stages: ["失灵指南针", "风筝钓极光", "浑天仪飞毯 MAX"],
     storyLines: [
       "大黄铜指南针疯转，小黄人半截陷进松雪里仍高举双手护着相机！",
@@ -228,6 +290,43 @@ export const BIOMES: Record<BiomeType, BiomeMeta> = {
     accent: "#7c3aed",
   },
 };
+
+export const BIOME_ARCHETYPE_ALIASES: Partial<
+  Record<IslandArchetype, Partial<Record<BiomeType, { icon: string; label: string; short: string }>>>
+> = {
+  "twin-crescent": {
+    coast: { icon: "🛶", label: "湖心 · 栈桥", short: "湖心栈桥" },
+  },
+  "canyon-terrace": {
+    coast: { icon: "🛶", label: "峡谷 · 渡口", short: "峡谷渡口" },
+  },
+  "floating-cloud": {
+    coast: { icon: "🎈", label: "云端 · 空港", short: "云端空港" },
+    mountain: { icon: "💎", label: "浮空 · 晶峰", short: "浮空晶峰" },
+  },
+  "desert-oasis": {
+    coast: { icon: "🐪", label: "沙海 · 驿站", short: "沙海驿站" },
+    forest: { icon: "🌴", label: "翡翠 · 绿洲", short: "翡翠绿洲" },
+  },
+  "winter-glacier": {
+    coast: { icon: "🧊", label: "破冰 · 港湾", short: "破冰港湾" },
+    mountain: { icon: "🏔️", label: "极地 · 冰峰", short: "极地冰峰" },
+  },
+  "volcanic-hotspring": {
+    mountain: { icon: "🌋", label: "火山 · 汤岳", short: "火山汤岳" },
+    coast: { icon: "⛩️", label: "汤湖 · 渡口", short: "汤湖渡口" },
+  },
+};
+
+export function getBiomeDisplayMeta(
+  biome: BiomeType,
+  archetype?: IslandArchetype
+): { icon: string; label: string; short: string } {
+  const alias = archetype ? BIOME_ARCHETYPE_ALIASES[archetype]?.[biome] : undefined;
+  if (alias) return alias;
+  const base = BIOMES[biome];
+  return { icon: base.icon, label: base.label, short: base.short };
+}
 
 export const BIOME_ORDER: BiomeType[] = [
   "mountain",
@@ -331,62 +430,107 @@ export interface ArchetypeMeta {
   grassColor: number;
   cliffColor: number;
   oceanColor: number;
+  surroundings: WorldSurroundingMode;
+  mountainShape: MountainShapeKind;
+  dockKind: DockKind;
 }
 
 export const ARCHETYPE_META: Record<IslandArchetype, ArchetypeMeta> = {
   classic: {
     id: "classic",
     icon: "🏝️",
-    name: "经典双层阶梯岛",
-    tagline: "北高南低 · 悬崖凸台 · 原版泡泡海浪",
-    grassColor: 0x95db2e,
-    cliffColor: 0xa66d46,
-    oceanColor: 0x2270d1,
+    name: "原版阶梯火山岛",
+    tagline: "东北火山天池 · C字高台悬崖 · 泡泡浪花与小鲸鱼",
+    grassColor: 0x8ed61e,
+    cliffColor: 0xb67f4a,
+    oceanColor: 0x0d68cc,
+    surroundings: "ocean",
+    mountainShape: "volcano-crater",
+    dockKind: "harbor-pier",
   },
   "twin-crescent": {
     id: "twin-crescent",
-    icon: "🌉",
-    name: "月牙双子连桥岛",
-    tagline: "东西双陆 · 内海湾拱桥 · 热带松石浅礁",
-    grassColor: 0x8ad64b,
-    cliffColor: 0xc28a56,
-    oceanColor: 0x1b8ac7,
-  },
-  "canyon-terrace": {
-    id: "canyon-terrace",
-    icon: "🏜️",
-    name: "三层峡谷梯田岛",
-    tagline: "三阶错落 · 赭红岩壁 · 金秋微风台地",
-    grassColor: 0xb2d43b,
-    cliffColor: 0xb8663d,
-    oceanColor: 0x2467ba,
-  },
-  "atoll-ring": {
-    id: "atoll-ring",
-    icon: "🪸",
-    name: "环礁浮岛群",
-    tagline: "中央主礁 · 卫星群岛 · 极地碧海环抱",
-    grassColor: 0x6dd188,
-    cliffColor: 0x87766c,
-    oceanColor: 0x1c65b8,
+    icon: "🏞️",
+    name: "月牙双子湖心岛",
+    tagline: "翡翠静谧湖心 · 远山湖岸睡莲 · 跨湾木栈铁路桥",
+    grassColor: 0x8ed624,
+    cliffColor: 0xb8814d,
+    oceanColor: 0x1aa69a,
+    surroundings: "lake",
+    mountainShape: "twin-alpine",
+    dockKind: "harbor-pier",
   },
   "floating-cloud": {
     id: "floating-cloud",
     icon: "☁️",
-    name: "云端浮空奇境岛",
-    tagline: "浮空晶岩底锥 · 绕岛小浮石 · 蓬松云环托举",
-    grassColor: 0x7ee081,
-    cliffColor: 0xb8a088,
-    oceanColor: 0x269af2,
+    name: "云端天空浮空岛",
+    tagline: "无海纯天空云海 · 浮空晶峰 · 东侧飞艇天桥与悬崖瀑布",
+    grassColor: 0x7ee078,
+    cliffColor: 0xb89f86,
+    oceanColor: 0x38bdf8,
+    surroundings: "sky",
+    mountainShape: "sky-crystal",
+    dockKind: "sky-airship",
+  },
+  "canyon-terrace": {
+    id: "canyon-terrace",
+    icon: "🏜️",
+    name: "红岩峡谷河湾岛",
+    tagline: "远方红岩峡谷壁 · 碧蓝河湾 · 西部平顶台山与矿洞隧道",
+    grassColor: 0xb6d63c,
+    cliffColor: 0xc2693e,
+    oceanColor: 0x1a94b8,
+    surroundings: "canyon",
+    mountainShape: "red-butte",
+    dockKind: "harbor-pier",
+  },
+  "atoll-ring": {
+    id: "atoll-ring",
+    icon: "🪸",
+    name: "珊瑚泻湖环礁岛",
+    tagline: "东侧双峰翡翠山 · 马蹄珊瑚浅滩 · 西南栈桥与热带群礁",
+    grassColor: 0x6cd47e,
+    cliffColor: 0xc29e74,
+    oceanColor: 0x1094c8,
+    surroundings: "tropical",
+    mountainShape: "tropical-piton",
+    dockKind: "harbor-pier",
   },
   "volcanic-hotspring": {
     id: "volcanic-hotspring",
-    icon: "🌋",
-    name: "抹茶火山温泉岛",
-    tagline: "玄武岩六角崖壁 · 抹茶梯田 · 冒热气翡翠温泉",
-    grassColor: 0x76b843,
-    cliffColor: 0x575361,
-    oceanColor: 0x187bb5,
+    icon: "♨️",
+    name: "火山秘境汤湖岛",
+    tagline: "乳碧地热天池湖 · 火山口环山剪影 · 氤氲水雾与湖上鸟居",
+    grassColor: 0x74b840,
+    cliffColor: 0x575262,
+    oceanColor: 0x22999e,
+    surroundings: "caldera",
+    mountainShape: "caldera-lava",
+    dockKind: "harbor-pier",
+  },
+  "winter-glacier": {
+    id: "winter-glacier",
+    icon: "🧊",
+    name: "极地冰川雪原岛",
+    tagline: "东北晶蓝冰山 · 发光冰洞隧道 · 西侧破冰码头与浮冰企鹅",
+    grassColor: 0xe6f4fb,
+    cliffColor: 0x7ac3e8,
+    oceanColor: 0x1258ad,
+    surroundings: "polar",
+    mountainShape: "glacier-spire",
+    dockKind: "ice-pier",
+  },
+  "desert-oasis": {
+    id: "desert-oasis",
+    icon: "🐪",
+    name: "黄金沙丘绿洲岛",
+    tagline: "无海纯金色沙海 · 西北砂岩尖塔 · 翡翠绿洲与沙舟驿站",
+    grassColor: 0xf0c96e,
+    cliffColor: 0xc87f42,
+    oceanColor: 0xe8b85a,
+    surroundings: "desert",
+    mountainShape: "sandstone-spire",
+    dockKind: "caravan-post",
   },
 };
 
@@ -404,5 +548,5 @@ export const TRAIT_META: Record<TravelTrait, TravelTraitMeta> = {
   culture: { id: "culture", icon: "🏛️", label: "人文古韵", axis: "development", color: "#ef4444" },
   nature: { id: "nature", icon: "🌿", label: "自然户外", axis: "scenery", color: "#22c55e" },
   ocean: { id: "ocean", icon: "🌊", label: "蔚蓝海风", axis: "scenery", color: "#06b6d4" },
-  alpine: { id: "alpine", icon: "❄️", label: "极境奇观", axis: "scenery", color: "#8b5cf6" },
+  alpine: { id: "alpine", icon: "✨", label: "奇境探索", axis: "scenery", color: "#8b5cf6" },
 };

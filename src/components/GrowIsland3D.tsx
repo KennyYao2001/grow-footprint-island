@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { OutlineEffect } from "three/examples/jsm/effects/OutlineEffect.js";
 import { ComputedIslandState } from "@/lib/islandEngine";
 import {
   CC0_MODELS,
@@ -15,6 +15,9 @@ import {
   REGION_STYLES,
 } from "@/lib/regionAssets";
 import {
+  addCliffCreaseLines,
+  applyEyezmazeToonStyle,
+  buildArchetypeMountain3D,
   buildArmillaryWonder,
   buildClaySeagull3D,
   buildClaySkyscraper3D,
@@ -23,6 +26,7 @@ import {
   buildClearSkyAndSun3D,
   buildCombos3D,
   buildContextualMicroDecor3D,
+  buildCustomDock3D,
   buildCustomRecipeAsset3D,
   buildIslandTerrain3D,
   buildLensHoodSummit,
@@ -35,10 +39,14 @@ import {
   buildSuitcaseGondola,
   buildTrainTunnelPortals,
   buildVinylStump,
+  buildWorldSurroundings3D,
   ComboAnimatedRefs,
+  createContactShadowDisc,
   createSoftFadeTexture,
   createStylizedOceanMaterial,
+  disableOutlineOnObject,
   getDockPlacement,
+  getEyezmazeToonGradient,
   getRailwayPoint,
   SeagullRig,
   SecretEndingRefs,
@@ -50,6 +58,7 @@ import {
   BiomeType,
   ClayLandmarkId,
   ComboId,
+  getBiomeDisplayMeta,
   ProceduralAssetRecipe,
   RegionStyle,
   SecretEndingId,
@@ -60,7 +69,13 @@ import {
   SpatialCollisionWorld,
   SpringDamper,
 } from "@/lib/islandPhysics";
-import { SCENE_LAYOUT } from "@/lib/collisionRules";
+import {
+  getIslandBlueprint,
+  isInsideTrainTunnel,
+  SCENE_LAYOUT,
+} from "@/lib/collisionRules";
+import { getOnkyVisitSpotForPlacedTrip } from "@/lib/islandSlots";
+import { withBasePath } from "@/lib/appMode";
 import { growSound } from "@/lib/soundFx";
 
 export type SkyMode = "auto" | "day" | "sunset" | "aurora";
@@ -68,6 +83,8 @@ export type SkyMode = "auto" | "day" | "sunset" | "aurora";
 interface GrowIsland3DProps {
   island: ComputedIslandState;
   selectedBiome: BiomeType | null;
+  selectedTripId?: string | null;
+  cameraFocusTripId?: string | null;
   activeCombo: ComboId | null;
   activeEnding: SecretEndingId | null;
   skyOverride: SkyMode;
@@ -75,6 +92,7 @@ interface GrowIsland3DProps {
   resetTrigger: number;
   captureSnapshotRef?: React.MutableRefObject<(() => string | null) | null>;
   onSelectBiome: (biome: BiomeType) => void;
+  onSelectTrip?: (tripId: string, biome: BiomeType) => void;
   onInteractOnky?: (message: string) => void;
   onClickEmpty?: () => void;
 }
@@ -83,10 +101,15 @@ interface OnkyRig {
   name: string;
   root: THREE.Group;
   body: THREE.Group;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
+  head: THREE.Mesh;
+  shadowDisc: THREE.Mesh;
+  leftShoulder: THREE.Group;
+  leftElbow: THREE.Group;
+  rightShoulder: THREE.Group;
+  rightElbow: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  hasCamera: boolean;
   pos: THREE.Vector3;
   target: THREE.Vector3;
   vy: number;
@@ -327,7 +350,12 @@ function createSoftGroundHaloTexture(
   return tex;
 }
 
-/** Authentic EYEZMAZE GROW faceless rounded-square ("圆方") glossy clay Onky! */
+/**
+ * Authentic EYEZMAZE Original GROW Island Faceless Onky!
+ * - Classic chibi silhouette: smooth oval sphere head (~42% height), slim soft-capsule torso,
+ *   shoulder-width sturdy rounded legs (hip-pivoted!), and TRUE 2-segment bendable arms
+ *   (shoulder pivot + upper arm + smooth elbow joint + forearm pivot!)
+ */
 function buildFacelessOnky(
   name: string,
   colorHex: number,
@@ -339,94 +367,133 @@ function buildFacelessOnky(
   body.scale.setScalar(scale);
   root.add(body);
 
-  const clayMat = new THREE.MeshPhysicalMaterial({
+  const toonMat = new THREE.MeshToonMaterial({
     color: colorHex,
-    roughness: 0.26,
-    metalness: 0.02,
-    clearcoat: 0.46,
-    clearcoatRoughness: 0.22,
+    gradientMap: getEyezmazeToonGradient(),
   });
 
-  // Pillowy rounded-square ("圆方") clay torso
+  // 1. Slim soft-capsule chibi torso (narrower than head — classic EYEZMAZE Onky ratio!)
   const torso = new THREE.Mesh(
-    createRoundedSquareClayGeometry(0.245, 0.225, 0.205, 0.068),
-    clayMat
+    new THREE.CapsuleGeometry(0.092, 0.125, 10, 18),
+    toonMat
   );
-  torso.position.y = 0.22;
+  torso.scale.set(1.02, 1.0, 0.86);
+  torso.position.y = 0.275;
   torso.castShadow = true;
   torso.receiveShadow = true;
   body.add(torso);
 
-  // Iconic EYEZMAZE pillowy rounded-square ("圆方") faceless marshmallow head!
+  // 2. Smooth iconic EYEZMAZE oval sphere head (no blocky corners, sits snugly on shoulders!)
   const head = new THREE.Mesh(
-    createRoundedSquareClayGeometry(0.325, 0.285, 0.285, 0.088),
-    clayMat
+    new THREE.SphereGeometry(0.145, 22, 18),
+    toonMat
   );
-  head.position.y = 0.465;
+  head.scale.set(1.03, 0.96, 0.96);
+  head.position.y = 0.505;
   head.castShadow = true;
   head.receiveShadow = true;
   body.add(head);
 
-  // Chubby stubby rounded clay arms
-  const armGeo = new THREE.CapsuleGeometry(0.046, 0.088, 8, 12);
-  const leftArm = new THREE.Mesh(armGeo, clayMat);
-  leftArm.position.set(-0.158, 0.25, 0);
-  leftArm.rotation.z = 0.46;
-  leftArm.castShadow = true;
-  body.add(leftArm);
+  // 3. TRUE 2-Segment Bendable Articulated Arms (Shoulder -> Upper Arm -> Elbow Joint -> Forearm!)
+  const upperArmGeo = new THREE.CapsuleGeometry(0.032, 0.056, 8, 12);
+  const elbowBallGeo = new THREE.SphereGeometry(0.031, 10, 8);
+  const forearmGeo = new THREE.CapsuleGeometry(0.030, 0.058, 8, 12);
 
-  const rightArm = new THREE.Mesh(armGeo, clayMat);
-  rightArm.position.set(0.158, 0.25, 0);
-  rightArm.rotation.z = -0.46;
-  rightArm.castShadow = true;
-  body.add(rightArm);
+  const makeBendableArm = (side: -1 | 1) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.106, 0.345, 0);
 
-  // Chubby stubby clay legs
-  const legGeo = new THREE.CapsuleGeometry(0.05, 0.072, 8, 12);
-  const leftLeg = new THREE.Mesh(legGeo, clayMat);
-  leftLeg.position.set(-0.066, 0.078, 0);
-  leftLeg.castShadow = true;
-  body.add(leftLeg);
+    const upper = new THREE.Mesh(upperArmGeo, toonMat);
+    upper.position.y = -0.046;
+    upper.castShadow = true;
+    shoulder.add(upper);
 
-  const rightLeg = new THREE.Mesh(legGeo, clayMat);
-  rightLeg.position.set(0.066, 0.078, 0);
-  rightLeg.castShadow = true;
-  body.add(rightLeg);
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.094, 0);
+
+    const joint = new THREE.Mesh(elbowBallGeo, toonMat);
+    const fore = new THREE.Mesh(forearmGeo, toonMat);
+    fore.position.y = -0.046;
+    fore.castShadow = true;
+    elbow.add(joint, fore);
+
+    shoulder.add(elbow);
+    body.add(shoulder);
+    return { shoulder, elbow };
+  };
+
+  const leftRig = makeBendableArm(-1);
+  const rightRig = makeBendableArm(1);
+
+  // Natural relaxed resting arm bend (hanging softly at sides, zero awkward T-pose!)
+  leftRig.shoulder.rotation.set(0, 0, -0.14);
+  leftRig.elbow.rotation.set(-0.32, 0, 0.14);
+  rightRig.shoulder.rotation.set(0, 0, 0.14);
+  rightRig.elbow.rotation.set(-0.32, 0, -0.14);
+
+  // 4. Hip-Pivoted Sturdy Rounded Legs (classic inverted-U stance, feet flush at y = +0.006!)
+  const legGeo = new THREE.CapsuleGeometry(0.045, 0.086, 8, 14);
+  const makeHipLeg = (side: -1 | 1) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.056, 0.182, 0);
+    const mesh = new THREE.Mesh(legGeo, toonMat);
+    mesh.position.y = -0.088; // bottom = 0.182 - (0.088 + 0.088) = +0.006 (never sinks!)
+    mesh.castShadow = true;
+    hip.add(mesh);
+    body.add(hip);
+    return hip;
+  };
+  const leftLeg = makeHipLeg(-1);
+  const rightLeg = makeHipLeg(1);
 
   if (withCamera) {
     const camBody = new THREE.Mesh(
-      createRoundedSquareClayGeometry(0.118, 0.08, 0.058, 0.016),
+      createRoundedSquareClayGeometry(0.112, 0.076, 0.054, 0.014),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36 })
     );
-    camBody.position.set(0, 0.24, 0.135);
+    camBody.position.set(0, 0.25, 0.125);
     camBody.castShadow = true;
     body.add(camBody);
 
     const lens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.026, 0.036, 14),
+      new THREE.CylinderGeometry(0.025, 0.025, 0.036, 14),
       new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, metalness: 0.4 })
     );
     lens.rotation.x = Math.PI / 2;
-    lens.position.set(0, 0.24, 0.168);
+    lens.position.set(0, 0.25, 0.156);
     body.add(lens);
   }
 
   // Generous invisible grab hitbox so clicking/dragging Onkys feels effortless!
+  const hitBoxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  hitBoxMat.userData = { outlineParameters: { visible: false } };
   const hitBox = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.3, 0.3, 0.76, 10),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.CylinderGeometry(0.28, 0.28, 0.72, 10),
+    hitBoxMat
   );
-  hitBox.position.y = 0.36;
+  hitBox.position.y = 0.34;
   body.add(hitBox);
+
+  // Soft painted oval contact shadow pinned to ground beneath each Onky!
+  const onkyShadow = createContactShadowDisc(0.22 * scale, 0.18 * scale, 0.28);
+  onkyShadow.position.y = 0.012;
+  root.add(onkyShadow);
+
+  applyEyezmazeToonStyle(root, 0.0036);
 
   return {
     name,
     root,
     body,
-    leftArm,
-    rightArm,
+    head,
+    shadowDisc: onkyShadow,
+    leftShoulder: leftRig.shoulder,
+    leftElbow: leftRig.elbow,
+    rightShoulder: rightRig.shoulder,
+    rightElbow: rightRig.elbow,
     leftLeg,
     rightLeg,
+    hasCamera: withCamera,
     pos: new THREE.Vector3(0, 0.45, 1.45),
     target: new THREE.Vector3(0, 0.45, 1.45),
     vy: 0,
@@ -617,57 +684,96 @@ function buildHotAirBalloon3D(): THREE.Group {
   return g;
 }
 
+/**
+ * Authentic EYEZMAZE GROW Island Concave-Flared Hand-Drawn Ridged Mountain Peak!
+ * Sweeps outward gracefully from a craggy jagged crest with organic vertical ridge ribs
+ * and bold black ink crease lines (matching the signature brown volcano/peak silhouette!).
+ */
+function buildFlaredPeakMesh(baseRadius: number, height: number, seed: number): THREE.Mesh {
+  const segs = 14;
+  const rings = 7;
+  const pts: THREE.Vector2[] = [];
+  for (let r = 0; r <= rings; r++) {
+    const t = r / rings; // 0 = base, 1 = apex
+    // Concave volcanic/alpine flare curve: wide sweeping skirt -> slender jagged peak!
+    const rad = baseRadius * Math.pow(1 - t, 1.38) + 0.055 * (1 - t * 0.45);
+    pts.push(new THREE.Vector2(Math.max(0.02, rad), t * height));
+  }
+  const geo = new THREE.LatheGeometry(pts, segs);
+  const nonIdx = geo.toNonIndexed();
+  const pos = nonIdx.attributes.position;
+  const colArr = new Float32Array(pos.count * 3);
+  const warmMid = new THREE.Color(0xb67444);
+  const warmLight = new THREE.Color(0xc98a58);
+  const warmDark = new THREE.Color(0x93562d);
+
+  for (let i = 0; i < pos.count; i++) {
+    const vx = pos.getX(i);
+    const vy = pos.getY(i);
+    const vz = pos.getZ(i);
+    const r0 = Math.hypot(vx, vz);
+    const t = vy / Math.max(0.01, height);
+    const ang = Math.atan2(vz, vx);
+    if (r0 > 0.03) {
+      // Organic fluted mountain ridges & craggy side spurs!
+      const flute = 1 + 0.13 * Math.sin(ang * 5 + seed) * (1 - t * 0.45) + 0.06 * Math.cos(ang * 7 - seed);
+      const nr = r0 * flute;
+      pos.setX(i, (vx / r0) * nr);
+      pos.setZ(i, (vz / r0) * nr);
+    }
+    // Smooth continuous vertical ridge shading by azimuth sector (ZERO checkerboard!)
+    const sector = Math.floor((((ang + Math.PI) / (Math.PI * 2)) * segs + 0.5) % segs);
+    const c = sector % 3 === 0 ? warmLight : sector % 3 === 1 ? warmMid : warmDark;
+    colArr[i * 3] = c.r;
+    colArr[i * 3 + 1] = c.g;
+    colArr[i * 3 + 2] = c.b;
+  }
+  nonIdx.setAttribute("color", new THREE.BufferAttribute(colArr, 3));
+  nonIdx.computeVertexNormals();
+
+  const mat = new THREE.MeshToonMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    gradientMap: getEyezmazeToonGradient(),
+  });
+  const mesh = new THREE.Mesh(nonIdx, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  // Hand-drawn vertical ridge ink creases ONLY (threshold 24° avoids horizontal ring lines!)
+  addCliffCreaseLines(mesh, 24);
+  return mesh;
+}
+
 function buildSnowMountains3D(fullHeight: boolean): THREE.Group {
   const g = new THREE.Group();
-  const rockMat = new THREE.MeshPhysicalMaterial({
-    color: 0x738aa3,
-    roughness: 0.52,
-    metalness: 0.02,
-    clearcoat: 0.18,
-  });
-  const snowMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf8fafc,
-    roughness: 0.3,
-    metalness: 0.01,
-    clearcoat: 0.38,
+  const snowMat = new THREE.MeshToonMaterial({
+    color: 0xffffff,
+    gradientMap: getEyezmazeToonGradient(),
   });
 
   const h1 = fullHeight ? 2.15 : 1.05;
-  const r1 = fullHeight ? 1.15 : 0.78;
-  // Smooth 36-segment glossy clay snow cone!
-  const peak1 = new THREE.Mesh(new THREE.ConeGeometry(r1, h1, 36), rockMat);
-  peak1.position.set(0, h1 / 2, 0);
-  peak1.castShadow = true;
-  peak1.receiveShadow = true;
+  const r1 = fullHeight ? 1.12 : 0.76;
+  const peak1 = buildFlaredPeakMesh(r1, h1, 0.7);
   g.add(peak1);
 
   if (fullHeight) {
-    const cap1 = new THREE.Mesh(new THREE.ConeGeometry(r1 * 0.43, h1 * 0.42, 36), snowMat);
-    cap1.position.set(0, h1 * 0.795, 0);
+    // Crisp scalloped cartoon snow cap sitting neatly on the upper flared summit
+    const cap1 = new THREE.Mesh(new THREE.ConeGeometry(r1 * 0.30, h1 * 0.34, 12), snowMat);
+    cap1.position.set(0, h1 * 0.84, 0);
     g.add(cap1);
 
-    // Soft creamy scalloped snow-cap drape beads along main snowline (zero harsh seam!)
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), snowMat);
-      puff.scale.set(1.15, 0.72, 1.15);
-      puff.position.set(Math.cos(a) * r1 * 0.39, h1 * 0.59, Math.sin(a) * r1 * 0.39);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), snowMat);
+      puff.scale.set(1.15, 0.7, 1.15);
+      puff.position.set(Math.cos(a) * r1 * 0.25, h1 * 0.69, Math.sin(a) * r1 * 0.25);
       g.add(puff);
     }
 
-    const peak2 = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.38, 32), rockMat);
-    peak2.position.set(-0.92, 0.69, 0.25);
-    peak2.castShadow = true;
-    peak2.receiveShadow = true;
-    const cap2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.56, 32), snowMat);
-    cap2.position.set(-0.92, 1.11, 0.25);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
-      const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), snowMat);
-      p2.scale.set(1.1, 0.7, 1.1);
-      p2.position.set(-0.92 + Math.cos(a) * 0.28, 0.84, 0.25 + Math.sin(a) * 0.28);
-      g.add(p2);
-    }
+    const peak2 = buildFlaredPeakMesh(0.72, 1.38, 2.4);
+    peak2.position.set(-0.92, 0, 0.25);
+    const cap2 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.44, 10), snowMat);
+    cap2.position.set(-0.92, 1.16, 0.25);
     g.add(peak2, cap2);
   }
   return g;
@@ -676,6 +782,8 @@ function buildSnowMountains3D(fullHeight: boolean): THREE.Group {
 export default function GrowIsland3D({
   island,
   selectedBiome,
+  selectedTripId,
+  cameraFocusTripId,
   activeCombo,
   activeEnding,
   skyOverride,
@@ -683,6 +791,7 @@ export default function GrowIsland3D({
   resetTrigger,
   captureSnapshotRef,
   onSelectBiome,
+  onSelectTrip,
   onInteractOnky,
   onClickEmpty,
 }: GrowIsland3DProps) {
@@ -694,6 +803,7 @@ export default function GrowIsland3D({
     subtitle: string;
   } | null>(null);
   const hoveredBiomeRef = useRef<BiomeType | null>(null);
+  const hoveredTripIdRef = useRef<string | null>(null);
   const hoveredOnkyIdxRef = useRef<number | null>(null);
 
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -704,6 +814,8 @@ export default function GrowIsland3D({
   const terrainContainerRef = useRef<THREE.Group | null>(null);
   const decorGroupRef = useRef<THREE.Group | null>(null);
   const biomeGroupsRef = useRef<Record<BiomeType, THREE.Group> | null>(null);
+  const tripModelsGroupRef = useRef<THREE.Group | null>(null);
+  const tripSpringsRef = useRef<Record<string, { spring: SpringDamper; seenKey: string }>>({});
   const synergyGroupRef = useRef<THREE.Group | null>(null);
   const comboGroupRef = useRef<THREE.Group | null>(null);
   const endingGroupRef = useRef<THREE.Group | null>(null);
@@ -739,6 +851,18 @@ export default function GrowIsland3D({
     paraSpring: new SpringDamper(1),
     rocketSmokeTimer: 0,
     trainSteamTimer: 0,
+    trainBoostTimer: 0,
+    trainPhase: 0.8,
+    balloonBounceTimer: 0,
+    boatBoostTimer: 0,
+    boatPhase: 0,
+    cloudShowerTimer: 0,
+    cloudShowerOrigin: new THREE.Vector3(0, 6.2, -3.5),
+    cloudDropAccum: 0,
+    rainbowTimer: 0,
+    onkyStuckTimer: 0,
+    onkyLastCheckX: 0,
+    onkyLastCheckZ: 0,
   });
 
   const endingAnimRef = useRef<SecretEndingRefs>({
@@ -769,10 +893,19 @@ export default function GrowIsland3D({
     waterfallDrops: THREE.Mesh[];
     oceanGeo: THREE.BufferGeometry | null;
     oceanMat: THREE.ShaderMaterial | null;
+    oceanMesh: THREE.Mesh | null;
+    isletGroup: THREE.Group | null;
+    surroundingsGroup: THREE.Group | null;
+    surroundingBobbers: THREE.Object3D[];
+    surroundingOrbiters: THREE.Object3D[];
+    desertMat: THREE.ShaderMaterial | null;
     skyEnv: SkyEnvironmentRefs | null;
     seagulls: SeagullRig[];
     firefliesGroup: THREE.Group | null;
     fireflies: THREE.Mesh[];
+    ambientMotesGroup: THREE.Group | null;
+    ambientMotes: THREE.Mesh[];
+    lampHalosGroup: THREE.Group | null;
     foamRing1: THREE.Mesh | null;
     foamRing2: THREE.Mesh | null;
     sunLight: THREE.DirectionalLight | null;
@@ -784,11 +917,12 @@ export default function GrowIsland3D({
     dropTargetRing: THREE.Mesh | null;
     clickRipple: { mesh: THREE.Mesh; age: number; maxAge: number; active: boolean } | null;
     heroOnky: OnkyRig | null;
-    coupleA: OnkyRig | null;
-    coupleB: OnkyRig | null;
-    babyOnky: OnkyRig | null;
+    partnerOnky: OnkyRig | null;
+    kidA: OnkyRig | null;
+    kidB: OnkyRig | null;
     heartMesh: THREE.Mesh | null;
     flashLight: THREE.PointLight | null;
+    rainbowGroup: THREE.Group | null;
     yearArrivalProgress: number;
   }>({
     scene: null,
@@ -809,10 +943,19 @@ export default function GrowIsland3D({
     waterfallDrops: [],
     oceanGeo: null,
     oceanMat: null,
+    oceanMesh: null,
+    isletGroup: null,
+    surroundingsGroup: null,
+    surroundingBobbers: [],
+    surroundingOrbiters: [],
+    desertMat: null,
     skyEnv: null,
     seagulls: [],
     firefliesGroup: null,
     fireflies: [],
+    ambientMotesGroup: null,
+    ambientMotes: [],
+    lampHalosGroup: null,
     foamRing1: null,
     foamRing2: null,
     sunLight: null,
@@ -824,11 +967,12 @@ export default function GrowIsland3D({
     dropTargetRing: null,
     clickRipple: null,
     heroOnky: null,
-    coupleA: null,
-    coupleB: null,
-    babyOnky: null,
+    partnerOnky: null,
+    kidA: null,
+    kidB: null,
     heartMesh: null,
     flashLight: null,
+    rainbowGroup: null,
     yearArrivalProgress: 1,
   });
 
@@ -847,6 +991,9 @@ export default function GrowIsland3D({
   const onSelectBiomeRef = useRef(onSelectBiome);
   onSelectBiomeRef.current = onSelectBiome;
 
+  const onSelectTripRef = useRef(onSelectTrip);
+  onSelectTripRef.current = onSelectTrip;
+
   const onInteractOnkyRef = useRef(onInteractOnky);
   onInteractOnkyRef.current = onInteractOnky;
 
@@ -858,8 +1005,8 @@ export default function GrowIsland3D({
   useEffect(() => {
     if (resetTrigger === 0 || !cameraRef.current || !controlsRef.current) return;
     camGlideRef.current = {
-      pos: new THREE.Vector3(0, 6.9, 15.2),
-      target: new THREE.Vector3(0, 1.15, -0.2),
+      pos: new THREE.Vector3(0, 7.4, 21.6),
+      target: new THREE.Vector3(0, 1.38, -0.2),
     };
   }, [resetTrigger]);
 
@@ -872,16 +1019,74 @@ export default function GrowIsland3D({
     }
   }, [island.year]);
 
-  // Update Hero Onky target on landmark select
+  // Cinematic Front-Facing Centered Camera Glide:
+  // Always places the camera directly IN FRONT of the asset's front normal (sin(rotY), cos(rotY))
+  // with the asset framed dead-center in the viewport, and gracefully pulls back to overview when closed!
+  const prevFocusTripIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!selectedBiome || !dynamicRefs.current.heroOnky) return;
-    const [tx, ty, tz] = ONKY_SPOTS_3D[selectedBiome];
-    dynamicRefs.current.heroOnky.target.set(tx, ty, tz);
+    const prev = prevFocusTripIdRef.current;
+    prevFocusTripIdRef.current = cameraFocusTripId ?? null;
+
+    if (cameraFocusTripId) {
+      const placed = island.slotAllocation.byTripId[cameraFocusTripId];
+      if (!placed) return;
+      const { x, y, z, rotY } = placed.slot;
+      const frontX = Math.sin(rotY || 0);
+      const frontZ = Math.cos(rotY || 0);
+      const lookAt = new THREE.Vector3(x, y + 0.56, z);
+      const horizDist = 10.6;
+      const elevY = 4.8;
+      const camPos = new THREE.Vector3(
+        x + frontX * horizDist,
+        y + elevY,
+        z + frontZ * horizDist
+      );
+      camGlideRef.current = { pos: camPos, target: lookAt };
+
+      // Hero Onky happily waves next to the focused landmark!
+      if (dynamicRefs.current.heroOnky) {
+        dynamicRefs.current.heroOnky.happyTimer = 1.65;
+        if (dynamicRefs.current.heroOnky.grounded) {
+          dynamicRefs.current.heroOnky.vy = 2.6;
+          dynamicRefs.current.heroOnky.grounded = false;
+        }
+      }
+    } else if (prev && !cameraFocusTripId) {
+      // Photo card closed -> glide smoothly back to iconic EYEZMAZE panoramic framing!
+      camGlideRef.current = {
+        pos: new THREE.Vector3(0, 7.4, 21.6),
+        target: new THREE.Vector3(0, 1.38, -0.2),
+      };
+    }
+  }, [cameraFocusTripId, island.slotAllocation]);
+
+  // Update Hero Onky target on specific model build/select (always resolved to a guaranteed reachable spot!)
+  useEffect(() => {
+    if (!dynamicRefs.current.heroOnky) return;
+    if (selectedTripId) {
+      const placed = island.slotAllocation.byTripId[selectedTripId];
+      if (placed) {
+        const [tx, , tz] = getOnkyVisitSpotForPlacedTrip(placed, island.archetype);
+        const safe = collisionWorldRef.current.resolveClearSpot(tx, tz, 0.22, 0.04, false);
+        const safeY = getTerrainHeight(safe.x, safe.z, island.archetype);
+        dynamicRefs.current.heroOnky.target.set(safe.x, safeY, safe.z);
+        if (dynamicRefs.current.flashLight) {
+          dynamicRefs.current.flashLight.position.set(placed.slot.x, placed.slot.y + 0.85, placed.slot.z);
+          dynamicRefs.current.flashLight.intensity = 4.8;
+        }
+        return;
+      }
+    }
+    if (!selectedBiome) return;
+    const [tx, , tz] = getIslandBlueprint(island.archetype).onkyBiomeSpots[selectedBiome];
+    const safe = collisionWorldRef.current.resolveClearSpot(tx, tz, 0.22, 0.04, false);
+    const safeY = getTerrainHeight(safe.x, safe.z, island.archetype);
+    dynamicRefs.current.heroOnky.target.set(safe.x, safeY, safe.z);
     if (dynamicRefs.current.flashLight) {
-      dynamicRefs.current.flashLight.position.set(tx, ty + 0.65, tz);
+      dynamicRefs.current.flashLight.position.set(safe.x, safeY + 0.65, safe.z);
       dynamicRefs.current.flashLight.intensity = 4.5;
     }
-  }, [selectedBiome]);
+  }, [selectedTripId, selectedBiome, island.archetype, island.slotAllocation]);
 
   // 1. Initialize Three.js Scene & Load 20 CC0 GLB Models + 6 Route-A Clay Sprites
   useEffect(() => {
@@ -894,8 +1099,9 @@ export default function GrowIsland3D({
     const scene = new THREE.Scene();
     dynamicRefs.current.scene = scene;
 
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 220);
-    camera.position.set(0, 6.9, 15.2);
+    // Low-distortion 26° FOV Isometric-feel EYEZMAZE Diorama Camera with generous bright cyan sky band!
+    const camera = new THREE.PerspectiveCamera(26, width / height, 0.1, 240);
+    camera.position.set(0, 7.4, 21.6);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -904,25 +1110,31 @@ export default function GrowIsland3D({
       preserveDrawingBuffer: true,
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Adaptive pixel ratio: razor-sharp cel edges while cutting OutlineEffect double-pass GPU fill-rate by ~35-45%
+    const maxDpr = width < 768 ? 1.5 : 1.75;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    // True-to-palette Flash cel colors (no murky ACES desaturation!)
+    renderer.toneMapping = THREE.LinearToneMapping;
+    renderer.toneMappingExposure = 1.0;
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
-    // Procedural Studio IBL Environment Reflection (gives glossy clay clearcoat silky studio highlights!)
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const studioEnv = new RoomEnvironment();
-    const envRT = pmrem.fromScene(studioEnv, 0.04);
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.42;
-    studioEnv.dispose();
+    // Authentic EYEZMAZE GROW Island Bold Crisp Jet-Black Ink Outlines!
+    const outlineEffect = new OutlineEffect(renderer, {
+      defaultThickness: 0.0036,
+      defaultColor: [0.06, 0.04, 0.03],
+      defaultAlpha: 1.0,
+      defaultKeepAlive: false,
+    });
+    outlineEffect.autoClear = true;
+    outlineEffect.setSize(width, height);
 
     if (captureSnapshotRef) {
       captureSnapshotRef.current = () => {
-        renderer.render(scene, camera);
+        renderer.clear();
+        outlineEffect.render(scene, camera);
         return renderer.domElement.toDataURL("image/png");
       };
     }
@@ -933,11 +1145,11 @@ export default function GrowIsland3D({
     controls.rotateSpeed = 0.65;
     controls.zoomSpeed = 0.72;
     controls.enablePan = false;
-    controls.minDistance = 10.5;
-    controls.maxDistance = 24;
+    controls.minDistance = 8.5;
+    controls.maxDistance = 30.0;
     controls.minPolarAngle = 0.45;
     controls.maxPolarAngle = 1.24;
-    controls.target.set(0, 1.15, -0.2);
+    controls.target.set(0, 1.38, -0.2);
     controls.update();
     controlsRef.current = controls;
 
@@ -960,50 +1172,113 @@ export default function GrowIsland3D({
     scene.add(skyEnv.group);
     dynamicRefs.current.skyEnv = skyEnv;
 
-    // 3 Soaring Glossy Clay Seagulls gliding gracefully above the island & palm islet!
+    // Cute Translucent Cel-Shaded Mini Rainbow Arc (appears for 5.5s when clicking any sky cloud!)
+    const rainbowGroup = new THREE.Group();
+    const rbColors = [0xff6b6b, 0xffb347, 0xffe44d, 0x6ee7b7, 0x60a5fa, 0xa78bfa];
+    rbColors.forEach((hex, idx) => {
+      const r = 4.6 - idx * 0.16;
+      const arc = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.085, 8, 36, Math.PI),
+        new THREE.MeshBasicMaterial({
+          color: hex,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        })
+      );
+      rainbowGroup.add(arc);
+    });
+    rainbowGroup.position.set(0, 1.55, -3.4);
+    rainbowGroup.visible = false;
+    disableOutlineOnObject(rainbowGroup);
+    scene.add(rainbowGroup);
+    dynamicRefs.current.rainbowGroup = rainbowGroup;
+
+    // 3 Soaring Cartoon Seagulls gliding gracefully above the island & palm islet!
     const seagulls = [
       buildClaySeagull3D(5.2, 3.6, 0.34, 0.2),
       buildClaySeagull3D(6.4, 4.1, 0.27, 2.5),
       buildClaySeagull3D(4.6, 3.2, 0.38, 4.4),
     ];
-    seagulls.forEach((sg) => scene.add(sg.group));
+    seagulls.forEach((sg) => {
+      applyEyezmazeToonStyle(sg.group, 0.002);
+      scene.add(sg.group);
+    });
     dynamicRefs.current.seagulls = seagulls;
 
     // 14 Magical Golden Night Fireflies drifting above the central forest pond at sunset/night!
     const { group: ffGroup, flies } = buildNightFireflies3D();
+    disableOutlineOnObject(ffGroup);
     scene.add(ffGroup);
     dynamicRefs.current.firefliesGroup = ffGroup;
     dynamicRefs.current.fireflies = flies;
 
-    // 5-Light Miniature Clay Studio Rig (Hemisphere + Tight-Frustum Key Sun + Rim + Ocean Turquoise Under-Bounce + Flash)
-    const hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x739c64, 0.88);
+    // 22 Archetype-Matched Micro-Atmosphere Motes (snowflakes / cloud wisps / blossom petals / aurora motes)
+    const motesGroup = new THREE.Group();
+    const motes: THREE.Mesh[] = [];
+    const moteGeo = new THREE.SphereGeometry(0.044, 6, 6);
+    for (let i = 0; i < 22; i++) {
+      const mMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      });
+      const m = new THREE.Mesh(moteGeo, mMat);
+      const ang = (i / 22) * Math.PI * 2 + (i % 3) * 0.4;
+      const rad = 1.1 + (i % 6) * 0.62;
+      m.userData = {
+        baseX: Math.cos(ang) * rad,
+        baseY: 1.0 + (i % 5) * 0.72,
+        baseZ: Math.sin(ang) * rad,
+        phase: i * 1.13,
+        speed: 0.42 + (i % 4) * 0.16,
+      };
+      m.position.set(m.userData.baseX, m.userData.baseY, m.userData.baseZ);
+      motesGroup.add(m);
+      motes.push(m);
+    }
+    disableOutlineOnObject(motesGroup);
+    scene.add(motesGroup);
+    dynamicRefs.current.ambientMotesGroup = motesGroup;
+    dynamicRefs.current.ambientMotes = motes;
+
+    // Warm Lantern Glow Halos around Street Lamps (automatically glow at Sunset & Aurora Night!)
+    const lampHalosGroup = new THREE.Group();
+    disableOutlineOnObject(lampHalosGroup);
+    scene.add(lampHalosGroup);
+    dynamicRefs.current.lampHalosGroup = lampHalosGroup;
+
+    // Cozy Studio Ghibli × EYEZMAZE Afternoon Light Rig:
+    // Warm honey-cream key sun + sky-blue shadow fill (luminous, never muddy!) + golden peach rim + sea bounce!
+    const hemiLight = new THREE.HemisphereLight(0xd4f1ff, 0x7cb838, 0.94);
     scene.add(hemiLight);
     dynamicRefs.current.hemiLight = hemiLight;
 
-    const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.38);
-    sunLight.position.set(8.5, 14, 9.5);
+    const sunLight = new THREE.DirectionalLight(0xfff1d2, 1.24);
+    sunLight.position.set(9.5, 13.8, 8.8); // Pleasant 48° afternoon angle: compact, sculptural, cozy shadows!
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
-    sunLight.shadow.camera.near = 3;
-    sunLight.shadow.camera.far = 34;
-    const d = 7.2; // Tightened frustum for razor-crisp soft clay diorama shadows!
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 4;
+    sunLight.shadow.camera.far = 36;
+    const d = 6.8;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0004;
-    sunLight.shadow.normalBias = 0.025;
-    sunLight.shadow.radius = 2.8;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.035;
+    sunLight.shadow.radius = 4.5; // Feather-soft cozy storybook shadow edges at 4x lower shadow VRAM!
     scene.add(sunLight);
     dynamicRefs.current.sunLight = sunLight;
 
-    const rimLight = new THREE.DirectionalLight(0xa5d8ff, 0.46);
-    rimLight.position.set(-9, 6.5, -8);
+    const rimLight = new THREE.DirectionalLight(0xffdfa8, 0.44); // Soft golden backlit rim halo!
+    rimLight.position.set(-9, 7.5, -8.5);
     scene.add(rimLight);
     dynamicRefs.current.rimLight = rimLight;
 
-    // Subtle turquoise ocean under-bounce fill light (illuminates cliff & floating-island undersides!)
-    const oceanBounceLight = new THREE.DirectionalLight(0x5eead4, 0.34);
+    // Subtle turquoise ocean under-bounce lifting cliff shadows warmly
+    const oceanBounceLight = new THREE.DirectionalLight(0x67e8f9, 0.28);
     oceanBounceLight.position.set(0.5, -4.5, 5.5);
     scene.add(oceanBounceLight);
     dynamicRefs.current.oceanBounceLight = oceanBounceLight;
@@ -1026,8 +1301,8 @@ export default function GrowIsland3D({
       return pl;
     });
 
-    // Crystal-Clear Opaque Rolling-Wave 3D Ocean extending to a sharp horizon!
-    const oceanGeo = new THREE.PlaneGeometry(115, 115, 140, 140);
+    // Crystal-Clear Opaque Rolling-Wave 3D Ocean extending to a sharp horizon (72x72 = 4x lighter GPU vertex load!)
+    const oceanGeo = new THREE.PlaneGeometry(115, 115, 72, 72);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanMat = createStylizedOceanMaterial();
     const ocean = new THREE.Mesh(oceanGeo, oceanMat);
@@ -1035,6 +1310,12 @@ export default function GrowIsland3D({
     scene.add(ocean);
     dynamicRefs.current.oceanGeo = oceanGeo;
     dynamicRefs.current.oceanMat = oceanMat;
+    dynamicRefs.current.oceanMesh = ocean;
+
+    // Off-Island World Surroundings Container (Sky Cloud-Sea / Desert Dune-Sea / Polar Ice-Floes / Whale & Buoy!)
+    const surroundingsGroup = new THREE.Group();
+    scene.add(surroundingsGroup);
+    dynamicRefs.current.surroundingsGroup = surroundingsGroup;
 
     // Dynamic Annual Terrain Container
     const terrainContainer = new THREE.Group();
@@ -1059,6 +1340,7 @@ export default function GrowIsland3D({
     );
     hoverRing.rotation.x = -Math.PI / 2;
     hoverRing.visible = false;
+    disableOutlineOnObject(hoverRing);
     scene.add(hoverRing);
     dynamicRefs.current.hoverRing = hoverRing;
 
@@ -1079,6 +1361,7 @@ export default function GrowIsland3D({
     );
     dropTargetRing.rotation.x = -Math.PI / 2;
     dropTargetRing.visible = false;
+    disableOutlineOnObject(dropTargetRing);
     scene.add(dropTargetRing);
     dynamicRefs.current.dropTargetRing = dropTargetRing;
 
@@ -1095,6 +1378,7 @@ export default function GrowIsland3D({
     );
     rippleMesh.rotation.x = -Math.PI / 2;
     rippleMesh.visible = false;
+    disableOutlineOnObject(rippleMesh);
     scene.add(rippleMesh);
     const clickRippleState = { mesh: rippleMesh, age: 0, maxAge: 0.44, active: false };
     dynamicRefs.current.clickRipple = clickRippleState;
@@ -1121,50 +1405,53 @@ export default function GrowIsland3D({
     isletGrass.scale.set(1, 0.42, 1);
     isletGrass.position.y = 0.08;
     isletGroup.add(isletCliff, isletGrass);
+    applyEyezmazeToonStyle(isletGroup, 0.0024);
     scene.add(isletGroup);
+    dynamicRefs.current.isletGroup = isletGroup;
 
     // 3D Sculpted Floating Heart Particle System for Onky click & drag interactions!
     const heartSys = new FloatingHeartSystem();
     scene.add(heartSys.group);
 
-    // Authentic Rounded-Square ("圆方") Faceless Glossy Clay Onky Family (ALL 4 placed via audited SCENE_LAYOUT!)
-    const [hSpot, pSpot, ySpot, bSpot] = SCENE_LAYOUT.onkyHomeSpots;
-    const heroOnky = buildFacelessOnky("相机小黄豆丁", 0xf8e45c, true, 1.0);
-    heroOnky.pos.set(hSpot.x, 0.45, hSpot.z);
+    // Authentic EYEZMAZE Onky Family: 2 Adults (Yellow + Pink) + 2 Little Kids (Peach + Sky-Blue) at MAX!
+    const [adult1Spot, adult2Spot, kid1Spot, kid2Spot] = SCENE_LAYOUT.onkyHomeSpots;
+    const heroOnky = buildFacelessOnky("相机小黄豆丁", 0xfff380, true, 1.0);
+    heroOnky.pos.set(adult1Spot.x, 0.45, adult1Spot.z);
     heroOnky.target.copy(heroOnky.pos);
     heroOnky.root.position.copy(heroOnky.pos);
+    heroOnky.root.rotation.y = 0.22;
     heroOnky.root.userData.onkyIdx = 0;
     scene.add(heroOnky.root);
     dynamicRefs.current.heroOnky = heroOnky;
 
-    const coupleA = buildFacelessOnky("粉粉豆丁", 0xff99b8, false, 0.96);
-    coupleA.pos.set(pSpot.x, 0.45, pSpot.z);
-    coupleA.target.copy(coupleA.pos);
-    coupleA.root.position.copy(coupleA.pos);
-    coupleA.root.rotation.y = 0.45;
-    coupleA.root.userData.onkyIdx = 1;
-    scene.add(coupleA.root);
-    dynamicRefs.current.coupleA = coupleA;
+    const partnerOnky = buildFacelessOnky("粉粉豆丁", 0xffadc6, false, 0.96);
+    partnerOnky.pos.set(adult2Spot.x, 0.45, adult2Spot.z);
+    partnerOnky.target.copy(partnerOnky.pos);
+    partnerOnky.root.position.copy(partnerOnky.pos);
+    partnerOnky.root.rotation.y = -0.26;
+    partnerOnky.root.userData.onkyIdx = 1;
+    scene.add(partnerOnky.root);
+    dynamicRefs.current.partnerOnky = partnerOnky;
 
-    const coupleB = buildFacelessOnky("小黄豆丁", 0xf8e45c, false, 0.98);
-    coupleB.pos.set(ySpot.x, 0.45, ySpot.z);
-    coupleB.target.copy(coupleB.pos);
-    coupleB.root.position.copy(coupleB.pos);
-    coupleB.root.rotation.y = -0.5;
-    coupleB.root.userData.onkyIdx = 2;
-    scene.add(coupleB.root);
-    dynamicRefs.current.coupleB = coupleB;
+    const kidA = buildFacelessOnky("迷你橘豆丁", 0xffbe76, false, 0.68);
+    kidA.pos.set(kid1Spot.x, 0.45, kid1Spot.z);
+    kidA.target.copy(kidA.pos);
+    kidA.root.position.copy(kidA.pos);
+    kidA.root.rotation.y = 0.14;
+    kidA.root.userData.onkyIdx = 2;
+    scene.add(kidA.root);
+    dynamicRefs.current.kidA = kidA;
 
-    const babyOnky = buildFacelessOnky("迷你橘豆丁", 0xffa94d, false, 0.68);
-    babyOnky.pos.set(bSpot.x, 0.45, bSpot.z);
-    babyOnky.target.copy(babyOnky.pos);
-    babyOnky.root.position.copy(babyOnky.pos);
-    babyOnky.root.rotation.y = 0.1;
-    babyOnky.root.userData.onkyIdx = 3;
-    scene.add(babyOnky.root);
-    dynamicRefs.current.babyOnky = babyOnky;
+    const kidB = buildFacelessOnky("迷你蓝豆丁", 0x7dd3fc, false, 0.62);
+    kidB.pos.set(kid2Spot.x, 0.45, kid2Spot.z);
+    kidB.target.copy(kidB.pos);
+    kidB.root.position.copy(kidB.pos);
+    kidB.root.rotation.y = -0.16;
+    kidB.root.userData.onkyIdx = 3;
+    scene.add(kidB.root);
+    dynamicRefs.current.kidB = kidB;
 
-    const allOnkys: OnkyRig[] = [heroOnky, coupleA, coupleB, babyOnky];
+    const allOnkys: OnkyRig[] = [heroOnky, partnerOnky, kidA, kidB];
 
     // Real 3D glossy floating heart between couple
     const heartMesh = new THREE.Mesh(
@@ -1190,6 +1477,11 @@ export default function GrowIsland3D({
       biomeGroups[b] = g;
     });
     biomeGroupsRef.current = biomeGroups;
+
+    // Dedicated Per-Trip 3D Models Layer (up to 12 collision-audited slots, individually hoverable & clickable!)
+    const tripModelsGroup = new THREE.Group();
+    scene.add(tripModelsGroup);
+    tripModelsGroupRef.current = tripModelsGroup;
 
     const synergyGroup = new THREE.Group();
     scene.add(synergyGroup);
@@ -1223,7 +1515,7 @@ export default function GrowIsland3D({
 
     clayEntries.forEach(([id, url]) => {
       texLoader.load(
-        url,
+        withBasePath(url),
         (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace;
           clayTexCacheRef.current[id] = tex;
@@ -1236,18 +1528,20 @@ export default function GrowIsland3D({
 
     entries.forEach(([key, url]) => {
       loader.load(
-        url,
+        withBasePath(url),
         (gltf) => {
           modelsCacheRef.current[key] = gltf.scene;
           if (key === "palm") {
             const palm = normalizeModel(gltf.scene, 1.25);
             palm.position.set(-0.15, 0.25, 0);
+            applyEyezmazeToonStyle(palm, 0.0022);
             isletGroup.add(palm);
           }
           if (key === "chest") {
             const chest = normalizeModel(gltf.scene, 0.32);
             chest.position.set(0.26, 0.26, 0.14);
             chest.rotation.y = -0.5;
+            applyEyezmazeToonStyle(chest, 0.002);
             isletGroup.add(chest);
           }
           markLoaded();
@@ -1384,6 +1678,44 @@ export default function GrowIsland3D({
       hoveredOnkyIdxRef.current = null;
 
       raycaster.setFromCamera(ndc, camera);
+      // 1. Check INDIVIDUAL 3D trip models FIRST (click/hover specific model, NOT whole biome!)
+      const tHits = raycaster.intersectObjects(tripModelsGroup.children, true);
+      if (tHits.length > 0) {
+        let obj: THREE.Object3D | null = tHits[0].object;
+        let foundTripId: string | null = null;
+        let foundBiome: BiomeType | null = null;
+        while (obj) {
+          if (obj.userData && obj.userData.tripId) {
+            foundTripId = obj.userData.tripId as string;
+            foundBiome = (obj.userData.biome as BiomeType) || null;
+            break;
+          }
+          obj = obj.parent;
+        }
+        if (foundTripId) {
+          const placed = islandRef.current.slotAllocation.byTripId[foundTripId];
+          if (placed) {
+            renderer.domElement.style.cursor = "pointer";
+            hoveredTripIdRef.current = foundTripId;
+            hoveredBiomeRef.current = null;
+            const bm = getBiomeDisplayMeta(placed.trip.biome, islandRef.current.archetype);
+            const nextTitle = placed.trip.title;
+            setHoverTip((prev) =>
+              prev?.title === nextTitle
+                ? prev
+                : {
+                    icon: bm.icon,
+                    title: nextTitle,
+                    subtitle: `${placed.trip.date} · ${placed.trip.location} · 点击看原图 · 双击聚焦`,
+                  }
+            );
+            return;
+          }
+        }
+      }
+      hoveredTripIdRef.current = null;
+
+      // 2. Fallback: ambient biome scenery (mountain cone, lighthouse, dock, pond)
       const bHits = raycaster.intersectObjects(Object.values(biomeGroups), true);
       if (bHits.length > 0) {
         let obj: THREE.Object3D | null = bHits[0].object;
@@ -1400,15 +1732,15 @@ export default function GrowIsland3D({
           hoveredBiomeRef.current = foundBiome;
           const bState = islandRef.current.biomes[foundBiome];
           const latest = bState.trips[bState.trips.length - 1];
-          const bm = BIOMES[foundBiome];
-          const nextTitle = latest ? latest.title : bm.short;
+          const bm = getBiomeDisplayMeta(foundBiome, islandRef.current.archetype);
+          const nextTitle = latest ? `${bm.short} · ${latest.title}` : bm.short;
           setHoverTip((prev) =>
             prev?.title === nextTitle
               ? prev
               : {
                   icon: bm.icon,
                   title: nextTitle,
-                  subtitle: latest ? `${latest.location} · 点击看原图 · 双击聚焦` : "点击点亮这片地貌",
+                  subtitle: latest ? `点击查看本区 ${bState.trips.length} 站原图 · 双击聚焦` : "点击点亮这片地貌",
                 }
           );
           return;
@@ -1417,6 +1749,7 @@ export default function GrowIsland3D({
 
       renderer.domElement.style.cursor = "";
       hoveredBiomeRef.current = null;
+      hoveredTripIdRef.current = null;
       setHoverTip((prev) => (prev === null ? prev : null));
     };
 
@@ -1504,6 +1837,28 @@ export default function GrowIsland3D({
 
       if (Math.hypot(e.clientX - pointerDown.x, e.clientY - pointerDown.y) > 6) return;
       raycaster.setFromCamera(getNdc(e), camera);
+      // 1. Click SPECIFIC 3D trip model FIRST!
+      const tHits = raycaster.intersectObjects(tripModelsGroup.children, true);
+      if (tHits.length > 0) {
+        let obj: THREE.Object3D | null = tHits[0].object;
+        while (obj) {
+          if (obj.userData && obj.userData.tripId) {
+            const clickedTripId = obj.userData.tripId as string;
+            const placed = islandRef.current.slotAllocation.byTripId[clickedTripId];
+            if (placed) {
+              triggerClickRipple(placed.slot.x, placed.slot.y + 0.02, placed.slot.z, 0.58);
+              if (onSelectTripRef.current) {
+                onSelectTripRef.current(clickedTripId, placed.trip.biome);
+              } else {
+                onSelectBiomeRef.current(placed.trip.biome);
+              }
+              return;
+            }
+          }
+          obj = obj.parent;
+        }
+      }
+      // 2. Fallback: click ambient biome scenery
       const hits = raycaster.intersectObjects(Object.values(biomeGroups), true);
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
@@ -1513,13 +1868,163 @@ export default function GrowIsland3D({
             const anchor = BIOME_RING_ANCHORS[clickedBiome];
             triggerClickRipple(anchor.x, anchor.y, anchor.z, 0.65);
             onSelectBiomeRef.current(clickedBiome);
-            break;
+            return;
           }
           obj = obj.parent;
         }
-      } else {
-        onClickEmptyRef.current?.();
       }
+
+      // 3. EYEZMAZE Living Toy Easter Eggs (Click train / balloon / boat / gondola / cloud / sun / open grass!)
+      const toyTargets: Array<{ obj: THREE.Object3D; kind: "train" | "balloon" | "boat" | "gondola" | "orbiter" }> = [];
+      if (dynamicRefs.current.trainLoco?.visible) toyTargets.push({ obj: dynamicRefs.current.trainLoco, kind: "train" });
+      if (dynamicRefs.current.trainCar?.visible) toyTargets.push({ obj: dynamicRefs.current.trainCar, kind: "train" });
+      if (dynamicRefs.current.balloon?.visible) toyTargets.push({ obj: dynamicRefs.current.balloon, kind: "balloon" });
+      if (dynamicRefs.current.sailBoat?.visible) toyTargets.push({ obj: dynamicRefs.current.sailBoat, kind: "boat" });
+      if (dynamicRefs.current.gondola?.visible) toyTargets.push({ obj: dynamicRefs.current.gondola, kind: "gondola" });
+      for (const orb of dynamicRefs.current.surroundingOrbiters) {
+        if (orb.visible) toyTargets.push({ obj: orb, kind: "orbiter" });
+      }
+      if (toyTargets.length > 0) {
+        const toyHits = raycaster.intersectObjects(toyTargets.map((t) => t.obj), true);
+        if (toyHits.length > 0) {
+          const hitPt = toyHits[0].point.clone();
+          let matchedKind: "train" | "balloon" | "boat" | "gondola" | "orbiter" = "balloon";
+          for (const t of toyTargets) {
+            let cur: THREE.Object3D | null = toyHits[0].object;
+            while (cur) {
+              if (cur === t.obj) {
+                matchedKind = t.kind;
+                break;
+              }
+              cur = cur.parent;
+            }
+          }
+          if (matchedKind === "train") {
+            physicsStateRef.current.trainBoostTimer = 3.2;
+            growSound.playWhistle();
+            particleSys.emitBurst(hitPt.clone().add(new THREE.Vector3(0, 0.45, 0)), 10, 0xffe44d, {
+              speed: 1.4,
+              upSpeed: 2.3,
+              gravity: 3.2,
+              scale: 0.72,
+              life: 0.85,
+            });
+            onInteractOnkyRef.current?.("🚂 呜呜~ 小火车拉响汽笛全速冲刺啦！");
+            return;
+          }
+          if (matchedKind === "boat") {
+            physicsStateRef.current.boatBoostTimer = 3.0;
+            growSound.playWhistle();
+            particleSys.emitBurst(hitPt.clone().add(new THREE.Vector3(0, 0.2, 0)), 10, 0xe0f7ff, {
+              speed: 1.5,
+              upSpeed: 1.9,
+              gravity: 4.0,
+              scale: 0.65,
+              life: 0.75,
+            });
+            onInteractOnkyRef.current?.("⛵ 小帆船乘风破浪加速巡航~");
+            return;
+          }
+          physicsStateRef.current.balloonBounceTimer = 2.6;
+          growSound.playWhistle();
+          [0xff6b9d, 0xffe44d, 0x7dd3fc].forEach((c) => {
+            particleSys.emitBurst(hitPt.clone(), 4, c, {
+              speed: 1.6,
+              upSpeed: 1.8,
+              gravity: 2.4,
+              scale: 0.68,
+              life: 0.95,
+            });
+          });
+          onInteractOnkyRef.current?.(
+            matchedKind === "gondola"
+              ? "🚡 缆车开心晃了晃，撒下一串彩虹星星！"
+              : matchedKind === "orbiter"
+              ? "✨ 岛外巡游小伙伴开心地向你打了个招呼~"
+              : "🎈 热气球欢快转了一圈，洒下彩虹星星糖！"
+          );
+          return;
+        }
+      }
+
+      // 3b. Click Sky Clouds -> Pastel petal shower + Mini Rainbow Arc! / Click Sun -> Golden Sparkle!
+      if (dynamicRefs.current.skyEnv) {
+        const visClouds = dynamicRefs.current.skyEnv.clouds.filter((c) => c.visible);
+        if (visClouds.length > 0) {
+          const cloudHits = raycaster.intersectObjects(visClouds, true);
+          if (cloudHits.length > 0) {
+            const cPos = cloudHits[0].point.clone();
+            physicsStateRef.current.cloudShowerTimer = 3.5;
+            physicsStateRef.current.rainbowTimer = 5.5;
+            physicsStateRef.current.cloudShowerOrigin.set(
+              THREE.MathUtils.clamp(cPos.x * 0.22, -2.6, 2.6),
+              4.6,
+              THREE.MathUtils.clamp(cPos.z * 0.14, -2.0, 2.0)
+            );
+            growSound.playCloudRain();
+            [0xffb3c6, 0x93c5fd, 0xfef08a].forEach((c) => {
+              particleSys.emitBurst(physicsStateRef.current.cloudShowerOrigin.clone(), 5, c, {
+                speed: 1.5,
+                upSpeed: 0.5,
+                gravity: 2.6,
+                scale: 0.62,
+                life: 1.3,
+              });
+            });
+            onInteractOnkyRef.current?.("☁️ 轻轻戳了一下云朵，下起彩虹花瓣小雨，天边弯出小彩虹~");
+            return;
+          }
+        }
+        if (dynamicRefs.current.skyEnv.sunGroup.visible) {
+          const sunHits = raycaster.intersectObjects([dynamicRefs.current.skyEnv.sunGroup], true);
+          if (sunHits.length > 0) {
+            growSound.playLevelUp();
+            if (dynamicRefs.current.flashLight) {
+              dynamicRefs.current.flashLight.position.set(0, 4.5, 0);
+              dynamicRefs.current.flashLight.intensity = 6.0;
+            }
+            particleSys.emitBurst(new THREE.Vector3(0, 4.0, -1.2), 12, 0xffe44d, {
+              speed: 2.0,
+              upSpeed: 1.2,
+              gravity: 1.8,
+              scale: 0.72,
+              life: 1.1,
+            });
+            onInteractOnkyRef.current?.("☀️ 太阳公公打了个哈欠，整座小岛暖洋洋的~");
+            return;
+          }
+        }
+      }
+
+      // 3c. Click Open Island Grass -> Close photo card & Hero Onky happily trots over to explore!
+      if (terrainContainerRef.current) {
+        const gHits = raycaster.intersectObjects(terrainContainerRef.current.children, true);
+        if (gHits.length > 0) {
+          const gp = gHits[0].point;
+          if (Math.hypot(gp.x, gp.z) < 4.35 && gp.y > 0.12) {
+            onClickEmptyRef.current?.();
+            const safeSpot = collisionWorldRef.current.resolveClearSpot(gp.x, gp.z, 0.26, 0.08);
+            const gy = getTerrainHeight(safeSpot.x, safeSpot.z, islandRef.current.archetype);
+            if (dynamicRefs.current.heroOnky) {
+              dynamicRefs.current.heroOnky.target.set(safeSpot.x, gy, safeSpot.z);
+              dynamicRefs.current.heroOnky.happyTimer = 1.25;
+            }
+            triggerClickRipple(safeSpot.x, gy, safeSpot.z, 0.34);
+            growSound.playFootstepBoop();
+            particleSys.emitBurst(new THREE.Vector3(safeSpot.x, gy + 0.08, safeSpot.z), 5, 0xbef264, {
+              speed: 0.9,
+              upSpeed: 1.5,
+              floorY: gy,
+              scale: 0.5,
+              life: 0.55,
+            });
+            onInteractOnkyRef.current?.("🐾 小黄人好奇地屁颠屁颠跑过去瞧了瞧 ♪");
+            return;
+          }
+        }
+      }
+
+      onClickEmptyRef.current?.();
     };
 
     // Double-click landmark -> smooth camera focus glide; Double-click ocean -> smooth camera reset!
@@ -1538,7 +2043,50 @@ export default function GrowIsland3D({
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         -((e.clientY - rect.top) / rect.height) * 2 + 1
       );
+      // Double-click any Onky -> Family Photo Pose (all visible Onkys jump, wave & burst hearts!)
+      const dblOnky = raycastOnky(ndc);
+      if (dblOnky) {
+        allOnkys.forEach((o, i) => {
+          if (!o.root.visible) return;
+          o.vy = 4.1 + (i % 2) * 0.35;
+          o.grounded = false;
+          o.happyTimer = 3.2;
+          o.squash.impulse(8.5, 1);
+          o.root.rotation.y = 0; // Face camera for family portrait!
+          heartSys.emit(new THREE.Vector3(o.pos.x, o.pos.y + 0.78, o.pos.z), 4);
+        });
+        growSound.playMaxFanfare();
+        onInteractOnkyRef.current?.("📸 小人一家集结挥手比耶！快点右上角📷拍一张全家福明信片吧~");
+        return;
+      }
+
       raycaster.setFromCamera(ndc, camera);
+      const tHits = raycaster.intersectObjects(tripModelsGroup.children, true);
+      if (tHits.length > 0) {
+        let obj: THREE.Object3D | null = tHits[0].object;
+        while (obj) {
+          if (obj.userData && obj.userData.tripId) {
+            const clickedTripId = obj.userData.tripId as string;
+            const placed = islandRef.current.slotAllocation.byTripId[clickedTripId];
+            if (placed) {
+              const { x, y, z, rotY } = placed.slot;
+              const frontX = Math.sin(rotY || 0);
+              const frontZ = Math.cos(rotY || 0);
+              camGlideRef.current = {
+                pos: new THREE.Vector3(x + frontX * 10.6, y + 4.8, z + frontZ * 10.6),
+                target: new THREE.Vector3(x, y + 0.56, z),
+              };
+              if (onSelectTripRef.current) {
+                onSelectTripRef.current(clickedTripId, placed.trip.biome);
+              } else {
+                onSelectBiomeRef.current(placed.trip.biome);
+              }
+              return;
+            }
+          }
+          obj = obj.parent;
+        }
+      }
       const hits = raycaster.intersectObjects(Object.values(biomeGroups), true);
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
@@ -1546,13 +2094,12 @@ export default function GrowIsland3D({
           if (obj.userData && obj.userData.biome) {
             const b = obj.userData.biome as BiomeType;
             const anchor = BIOME_RING_ANCHORS[b];
-            // Gently glide camera azimuth toward the focused district while keeping whole island visible
-            const dirLen = Math.max(0.8, Math.hypot(anchor.x, anchor.z));
-            const ux = anchor.x / dirLen;
-            const uz = anchor.z / dirLen;
+            // Always frame the front/south face of the focused district centered cleanly!
+            const frontX = Math.sin(anchor.x * 0.14);
+            const frontZ = Math.cos(anchor.x * 0.14);
             camGlideRef.current = {
-              pos: new THREE.Vector3(ux * 11.2 + anchor.x * 0.35, 6.2, uz * 11.2 + anchor.z * 0.35 + 2.4),
-              target: new THREE.Vector3(anchor.x * 0.32, anchor.y + 0.55, anchor.z * 0.32),
+              pos: new THREE.Vector3(anchor.x + frontX * 11.4, anchor.y + 5.1, anchor.z + frontZ * 11.4),
+              target: new THREE.Vector3(anchor.x, anchor.y + 0.55, anchor.z),
             };
             onSelectBiomeRef.current(b);
             return;
@@ -1560,10 +2107,10 @@ export default function GrowIsland3D({
           obj = obj.parent;
         }
       } else {
-        // Double-click empty ocean -> smooth glide back to hero diorama framing!
+        // Double-click empty ocean -> smooth glide back to EYEZMAZE isometric diorama framing!
         camGlideRef.current = {
-          pos: new THREE.Vector3(0, 6.9, 15.2),
-          target: new THREE.Vector3(0, 1.15, -0.2),
+          pos: new THREE.Vector3(0, 7.4, 21.6),
+          target: new THREE.Vector3(0, 1.38, -0.2),
         };
       }
     };
@@ -1597,6 +2144,7 @@ export default function GrowIsland3D({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      outlineEffect.setSize(w, h);
     });
     ro.observe(container);
 
@@ -1606,6 +2154,11 @@ export default function GrowIsland3D({
     let lastTs = performance.now();
 
     const animate = (nowTs: number) => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        lastTs = nowTs;
+        rafId = requestAnimationFrame(animate);
+        return;
+      }
       const dt = Math.min(0.04, Math.max(0.004, (nowTs - lastTs) / 1000));
       lastTs = nowTs;
       time += dt;
@@ -1628,10 +2181,22 @@ export default function GrowIsland3D({
 
       // Update Whisper-Soft Sunlight Halo, Gallery Spotlight, Drop Shadow & Click Ripple!
       if (dynamicRefs.current.hoverRing && dynamicRefs.current.hoverSpotLight) {
+        const ht = hoveredTripIdRef.current;
         const hb = hoveredBiomeRef.current;
         const haloMat = dynamicRefs.current.hoverRing.material as THREE.MeshBasicMaterial;
-        if (hb && !activeDragOnky && !isOrbiting) {
-          const anchor = BIOME_RING_ANCHORS[hb];
+        const placedHover = ht ? islandRef.current.slotAllocation.byTripId[ht] : null;
+        const anchor = placedHover
+          ? {
+              x: placedHover.slot.x,
+              y: placedHover.slot.y + 0.03,
+              z: placedHover.slot.z,
+              scale: Math.max(0.85, placedHover.slot.radius * 1.85),
+            }
+          : hb
+          ? BIOME_RING_ANCHORS[hb]
+          : null;
+
+        if (anchor && !activeDragOnky && !isOrbiting) {
           dynamicRefs.current.hoverRing.visible = true;
           dynamicRefs.current.hoverRing.position.lerp(
             new THREE.Vector3(anchor.x, anchor.y + 0.012, anchor.z),
@@ -1672,13 +2237,38 @@ export default function GrowIsland3D({
 
       // Step ballistic 3D clay particles & 3D floating love hearts!
       particleSys.update(dt);
+      disableOutlineOnObject(particleSys.group);
       heartSys.update(dt, time);
       if (dragHeartCooldown > 0) dragHeartCooldown -= dt;
 
-      // 1. GPU Rolling Ocean Waves + Drifting Summer Clouds + Soaring Seagulls + Night Fireflies
+      // 1. GPU Rolling Ocean Waves + Desert Dune Ripples + Off-Island Surroundings + Drifting Summer Clouds + Soaring Seagulls
       if (dynamicRefs.current.oceanMat) {
         dynamicRefs.current.oceanMat.uniforms.uTime.value = time;
       }
+      if (dynamicRefs.current.desertMat) {
+        dynamicRefs.current.desertMat.uniforms.uTime.value = time;
+      }
+      dynamicRefs.current.surroundingBobbers.forEach((obj) => {
+        const baseY = (obj.userData.baseY as number) ?? obj.position.y;
+        const ph = (obj.userData.phase as number) ?? 0;
+        obj.position.y = baseY + Math.sin(time * 1.45 + ph) * 0.065;
+        obj.rotation.z = Math.sin(time * 1.15 + ph) * 0.04;
+      });
+      dynamicRefs.current.surroundingOrbiters.forEach((obj) => {
+        const r = (obj.userData.orbitRadius as number) ?? 6.2;
+        const baseY = (obj.userData.orbitY as number) ?? 2.0;
+        const spd = (obj.userData.orbitSpeed as number) ?? 0.25;
+        const ph = (obj.userData.orbitPhase as number) ?? 0;
+        const a = time * spd + ph;
+        const nx = Math.cos(a) * r;
+        const nz = Math.sin(a) * r;
+        const leap = obj.userData.leap ? Math.max(0, Math.sin(time * 2.2 + ph)) * 0.52 : Math.sin(time * 1.2 + ph) * 0.24;
+        obj.position.set(nx, baseY + leap, nz);
+        obj.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a));
+        if (obj.userData.leap) {
+          obj.rotation.x = -Math.cos(time * 2.2 + ph) * 0.45;
+        }
+      });
       if (dynamicRefs.current.skyEnv) {
         dynamicRefs.current.skyEnv.sunRaysGroup.rotation.z = time * 0.14;
         dynamicRefs.current.skyEnv.auroraMat.uniforms.uTime.value = time;
@@ -1708,6 +2298,56 @@ export default function GrowIsland3D({
           ff.scale.setScalar(pulse);
         });
       }
+      // Archetype-matched gentle drifting micro-atmosphere particles (snow, cloud wisps, petals, embers!)
+      if (dynamicRefs.current.ambientMotesGroup?.visible) {
+        const arch = islandRef.current.archetype;
+        const isSnow = arch === "winter-glacier";
+        const isRising = arch === "volcanic-hotspring";
+        const isBreeze = arch === "floating-cloud" || arch === "desert-oasis";
+        dynamicRefs.current.ambientMotes.forEach((m, idx) => {
+          const ph = m.userData.phase as number;
+          const spd = m.userData.speed as number;
+          const bx = m.userData.baseX as number;
+          const by = m.userData.baseY as number;
+          const bz = m.userData.baseZ as number;
+          if (isSnow) {
+            const drop = ((time * spd * 0.65 + ph) % 3.6);
+            m.position.set(
+              bx + Math.sin(time * 1.1 + ph) * 0.35,
+              4.3 - drop,
+              bz + Math.cos(time * 0.9 + ph) * 0.35
+            );
+          } else if (isRising) {
+            const rise = ((time * spd * 0.55 + ph) % 3.2);
+            m.position.set(
+              bx * 0.75 + Math.sin(time * 1.4 + ph) * 0.25,
+              0.9 + rise,
+              bz * 0.75 + Math.cos(time * 1.2 + ph) * 0.25
+            );
+          } else if (isBreeze) {
+            const drift = (((time * spd * 0.8 + ph) % 8.4) - 4.2);
+            m.position.set(
+              drift,
+              by + Math.sin(time * 1.2 + ph) * 0.28,
+              bz + Math.cos(time * 0.7 + ph) * 0.3
+            );
+          } else {
+            m.position.set(
+              bx + Math.sin(time * 0.65 + ph) * 0.45,
+              by + Math.cos(time * 0.85 + ph) * 0.32,
+              bz + Math.sin(time * 0.55 + ph * 1.4) * 0.4
+            );
+          }
+          const twinkle = 0.65 + 0.35 * Math.sin(time * 2.4 + idx);
+          m.scale.setScalar(twinkle);
+        });
+      }
+      if (dynamicRefs.current.lampHalosGroup?.visible) {
+        dynamicRefs.current.lampHalosGroup.children.forEach((halo, i) => {
+          const s = 0.94 + Math.sin(time * 3.1 + i * 1.7) * 0.09;
+          halo.scale.setScalar(s);
+        });
+      }
 
       // 2. Breathing shoreline foam
       if (dynamicRefs.current.foamRing1 && dynamicRefs.current.foamRing2) {
@@ -1731,16 +2371,44 @@ export default function GrowIsland3D({
           Math.max(0.05, squashXZ * Math.min(1, s))
         );
         // Smooth vertical buoyancy lift on hover (never pushes outer buildings sideways!)
-        const targetLift = hoveredBiomeRef.current === b && !activeDragOnky && !isOrbiting ? 0.065 : 0;
+        const targetLift = hoveredBiomeRef.current === b && !hoveredTripIdRef.current && !activeDragOnky && !isOrbiting ? 0.065 : 0;
         grp.position.y += (targetLift - grp.position.y) * (1 - Math.exp(-12 * dt));
       });
+
+      // 3b. Per-Trip Individual Spring Pop-In & Smooth Single-Model Hover Lift!
+      if (tripModelsGroupRef.current) {
+        tripModelsGroupRef.current.children.forEach((child) => {
+          const tid = child.userData.tripId as string | undefined;
+          if (!tid) return;
+          const baseY = (child.userData.baseY as number) ?? 0.45;
+          const spEntry = tripSpringsRef.current[tid];
+          if (spEntry) {
+            const s = Math.max(0.05, spEntry.spring.step(dt, 195, 13));
+            const stretchY = s;
+            const squashXZ = s < 1 ? s : 1 / Math.sqrt(Math.max(0.6, s));
+            child.scale.set(
+              Math.max(0.05, squashXZ * Math.min(1, s)),
+              stretchY,
+              Math.max(0.05, squashXZ * Math.min(1, s))
+            );
+          }
+          const targetY =
+            baseY + (hoveredTripIdRef.current === tid && !activeDragOnky && !isOrbiting ? 0.085 : 0);
+          child.position.y += (targetY - child.position.y) * (1 - Math.exp(-14 * dt));
+        });
+      }
 
       // 4. Unified Water-Free Glossy Clay Steam Train (spinning wheels, bridge pitch tilt & rising steam puffs!)
       const { trainLoco, trainCar, trainWheels, trainChimneyTip } = dynamicRefs.current;
       const curIsland = islandRef.current;
+      if (physicsStateRef.current.trainBoostTimer > 0) {
+        physicsStateRef.current.trainBoostTimer = Math.max(0, physicsStateRef.current.trainBoostTimer - dt);
+      }
+      const trainSpeedMult = physicsStateRef.current.trainBoostTimer > 0 ? 2.25 : 1.0;
+      physicsStateRef.current.trainPhase += dt * 0.56 * trainSpeedMult;
       if (curIsland.hasTrain && trainLoco && trainCar) {
         const place3DCar = (car: THREE.Object3D, lag: number) => {
-          const ang = time * 0.56 - lag + 0.8;
+          const ang = physicsStateRef.current.trainPhase - lag;
           const pt = getRailwayPoint(ang, curIsland.archetype);
           const nextPt = getRailwayPoint(ang + 0.045, curIsland.archetype);
           const dx = nextPt.x - pt.x;
@@ -1752,65 +2420,122 @@ export default function GrowIsland3D({
           car.rotation.y = Math.atan2(dx, dz);
           // Smooth pitch up/down when climbing and descending the twin-crescent wooden trestle bridge!
           car.rotation.x = -Math.atan2(dy, horiz);
-          // Hide smoothly while inside the northern mountain tunnel between the two stone arch portals!
-          car.visible = !(pt.z < -0.52 && pt.x > -2.2 && pt.x < 2.15);
+          // Hide smoothly while inside THIS island's unique mountain tunnel between the two portals!
+          car.visible = !isInsideTrainTunnel(pt.x, pt.z, curIsland.archetype);
         };
         place3DCar(trainLoco, 0);
         place3DCar(trainCar, 0.31);
 
         // Spin all 8 brass toy wheels!
         for (let i = 0; i < trainWheels.length; i++) {
-          trainWheels[i].rotation.x += dt * 7.5;
+          trainWheels[i].rotation.x += dt * 7.5 * trainSpeedMult;
         }
 
-        // Emit soft rising white clay steam puffs from the locomotive smokestack when outside the tunnel!
+        // Emit soft rising white clay steam puffs (extra lively when boosted!)
         if (trainLoco.visible && trainChimneyTip) {
           physicsStateRef.current.trainSteamTimer += dt;
-          if (physicsStateRef.current.trainSteamTimer > 0.28) {
+          const steamInterval = physicsStateRef.current.trainBoostTimer > 0 ? 0.11 : 0.28;
+          if (physicsStateRef.current.trainSteamTimer > steamInterval) {
             physicsStateRef.current.trainSteamTimer = 0;
             trainLoco.updateMatrixWorld();
             const worldChimney = trainChimneyTip.clone().applyMatrix4(trainLoco.matrixWorld);
-            particleSys.emitBurst(worldChimney, 1, 0xf8fafc, {
-              speed: 0.25,
-              upSpeed: 1.35,
-              gravity: 1.4,
-              floorY: 0.45,
-              bounce: 0.0,
-              scale: 0.95,
-              life: 0.85,
-            });
+            particleSys.emitBurst(
+              worldChimney,
+              1,
+              physicsStateRef.current.trainBoostTimer > 0 ? 0xfff3b0 : 0xf8fafc,
+              {
+                speed: 0.25,
+                upSpeed: 1.45,
+                gravity: 1.4,
+                floorY: 0.45,
+                bounce: 0.0,
+                scale: physicsStateRef.current.trainBoostTimer > 0 ? 1.15 : 0.95,
+                life: 0.85,
+              }
+            );
           }
         }
       }
 
-      // 5. Sailboat Cinema Yacht cleanly outside R=5.55 open sea (ZERO dock overlap on ALL 4 archetypes!)
+      // 5. Sailboat Cinema Yacht cleanly outside R=6.0 open sea (ZERO dock overlap on ALL 6 archetypes!)
+      if (physicsStateRef.current.boatBoostTimer > 0) {
+        physicsStateRef.current.boatBoostTimer = Math.max(0, physicsStateRef.current.boatBoostTimer - dt);
+      }
+      physicsStateRef.current.boatPhase += dt * 0.34 * (physicsStateRef.current.boatBoostTimer > 0 ? 2.3 : 1.0);
       if (dynamicRefs.current.sailBoat) {
-        const bAng = time * 0.34;
-        const bx = Math.sin(bAng) * 3.05;
-        const bz = 5.58 + Math.cos(bAng * 2) * 0.22;
+        const bAng = physicsStateRef.current.boatPhase;
+        const bx = Math.sin(bAng) * 3.15;
+        const bz = 6.02 + Math.cos(bAng * 2) * 0.22;
         dynamicRefs.current.sailBoat.position.set(bx, -0.2 + Math.sin(time * 2.4) * 0.04, bz);
         dynamicRefs.current.sailBoat.rotation.y = Math.cos(bAng) > 0 ? Math.PI / 2 : -Math.PI / 2;
-        dynamicRefs.current.sailBoat.rotation.z = Math.sin(time * 2.1) * 0.06;
+        dynamicRefs.current.sailBoat.rotation.z = Math.sin(time * 2.1) * (physicsStateRef.current.boatBoostTimer > 0 ? 0.13 : 0.06);
       }
 
-      // 6. Regular Hot-Air Balloon (West High Sky, smooth Cross-Year Arrival Landing!)
+      // 6. Regular Hot-Air Balloon (West High Sky, smooth Cross-Year Arrival Landing + click bounce spin!)
+      if (physicsStateRef.current.balloonBounceTimer > 0) {
+        physicsStateRef.current.balloonBounceTimer = Math.max(0, physicsStateRef.current.balloonBounceTimer - dt);
+      }
       if (dynamicRefs.current.balloon) {
         dynamicRefs.current.yearArrivalProgress = Math.min(
           1,
           dynamicRefs.current.yearArrivalProgress + dt * 0.85
         );
         const arrivalLift = (1 - dynamicRefs.current.yearArrivalProgress) * 3.8;
+        const boostPop =
+          physicsStateRef.current.balloonBounceTimer > 0
+            ? Math.sin(physicsStateRef.current.balloonBounceTimer * Math.PI * 1.6) * 0.55
+            : 0;
         dynamicRefs.current.balloon.position.set(
           -2.75 + Math.sin(time * 0.42) * 0.45,
-          2.85 + arrivalLift + Math.cos(time * 0.9) * 0.2,
+          2.85 + arrivalLift + Math.cos(time * 0.9) * 0.2 + Math.max(0, boostPop),
           -1.65 + Math.cos(time * 0.35) * 0.3
         );
-        dynamicRefs.current.balloon.rotation.y = time * 0.25;
+        dynamicRefs.current.balloon.rotation.y +=
+          dt * (physicsStateRef.current.balloonBounceTimer > 0 ? 3.8 : 0.25);
       }
 
-      // 7. Suitcase Alpine Gondola (strictly follows collision-audited SCENE_LAYOUT.gondola!)
+      // 6b. Cloud-Click Pastel Petal Shower + Mini Rainbow Arc!
+      if (physicsStateRef.current.cloudShowerTimer > 0) {
+        physicsStateRef.current.cloudShowerTimer = Math.max(0, physicsStateRef.current.cloudShowerTimer - dt);
+        physicsStateRef.current.cloudDropAccum += dt;
+        if (physicsStateRef.current.cloudDropAccum > 0.16) {
+          physicsStateRef.current.cloudDropAccum = 0;
+          const colors = [0xffb3c6, 0x93c5fd, 0xfef08a, 0xa7f3d0];
+          const pick = colors[Math.floor(Math.random() * colors.length)];
+          const org = physicsStateRef.current.cloudShowerOrigin;
+          particleSys.emitBurst(
+            new THREE.Vector3(org.x + (Math.random() - 0.5) * 1.8, org.y, org.z + (Math.random() - 0.5) * 1.2),
+            2,
+            pick,
+            {
+              speed: 0.7,
+              upSpeed: 0.1,
+              gravity: 2.2,
+              floorY: 0.45,
+              scale: 0.55,
+              life: 1.45,
+            }
+          );
+        }
+      }
+      if (dynamicRefs.current.rainbowGroup) {
+        if (physicsStateRef.current.rainbowTimer > 0) {
+          physicsStateRef.current.rainbowTimer = Math.max(0, physicsStateRef.current.rainbowTimer - dt);
+          const rem = physicsStateRef.current.rainbowTimer;
+          const fade = rem > 4.6 ? (5.5 - rem) / 0.9 : rem < 1.1 ? rem / 1.1 : 1.0;
+          dynamicRefs.current.rainbowGroup.visible = true;
+          dynamicRefs.current.rainbowGroup.children.forEach((child) => {
+            const m = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+            if (m) m.opacity = fade * 0.52;
+          });
+        } else {
+          dynamicRefs.current.rainbowGroup.visible = false;
+        }
+      }
+
+      // 7. Suitcase Alpine Gondola (strictly follows THIS island's collision-audited gondola path!)
       if (dynamicRefs.current.gondola) {
-        const gCfg = SCENE_LAYOUT.gondola;
+        const gCfg = getIslandBlueprint(curIsland.archetype).gondola;
         const p = (Math.sin(time * 0.6) + 1) / 2;
         dynamicRefs.current.gondola.position.set(
           gCfg.start.x + (gCfg.end.x - gCfg.start.x) * p,
@@ -2019,21 +2744,23 @@ export default function GrowIsland3D({
         ea.yearBalloon.rotation.y = time * 0.35;
       }
 
-      // 14. Unified Physics, Drag-Dangle, Gravity Drop & Happy Heart Animations for ALL 4 Clay Onkys!
-      if (dynamicRefs.current.coupleA && dynamicRefs.current.coupleB && dynamicRefs.current.heartMesh) {
-        const visibleCouple = curIsland.totalLevel >= 6;
-        dynamicRefs.current.coupleA.root.visible = visibleCouple;
-        dynamicRefs.current.coupleB.root.visible = visibleCouple;
-        if (dynamicRefs.current.babyOnky) {
-          dynamicRefs.current.babyOnky.root.visible = curIsland.totalLevel >= 12;
+      // 14. Family Growth Progression: LV.0 = 1 Adult -> LV.6 = 2 Adults -> LV.12 = 2 Adults + 1 Kid -> LV.16+/MAX = 2 Adults + 2 Kids!
+      if (dynamicRefs.current.heroOnky && dynamicRefs.current.partnerOnky && dynamicRefs.current.heartMesh) {
+        const hasPartner = curIsland.totalLevel >= 6;
+        dynamicRefs.current.partnerOnky.root.visible = hasPartner;
+        if (dynamicRefs.current.kidA) {
+          dynamicRefs.current.kidA.root.visible = curIsland.totalLevel >= 12;
         }
-        dynamicRefs.current.heartMesh.visible = visibleCouple;
-        if (visibleCouple) {
-          const midX = (dynamicRefs.current.coupleA.pos.x + dynamicRefs.current.coupleB.pos.x) * 0.5;
-          const midZ = (dynamicRefs.current.coupleA.pos.z + dynamicRefs.current.coupleB.pos.z) * 0.5;
-          const midY = Math.max(dynamicRefs.current.coupleA.pos.y, dynamicRefs.current.coupleB.pos.y);
+        if (dynamicRefs.current.kidB) {
+          dynamicRefs.current.kidB.root.visible = curIsland.totalLevel >= 16;
+        }
+        dynamicRefs.current.heartMesh.visible = hasPartner;
+        if (hasPartner) {
+          const midX = (dynamicRefs.current.heroOnky.pos.x + dynamicRefs.current.partnerOnky.pos.x) * 0.5;
+          const midZ = (dynamicRefs.current.heroOnky.pos.z + dynamicRefs.current.partnerOnky.pos.z) * 0.5;
+          const midY = Math.max(dynamicRefs.current.heroOnky.pos.y, dynamicRefs.current.partnerOnky.pos.y);
           const hPhase = (time * 0.45) % 1;
-          dynamicRefs.current.heartMesh.position.set(midX, midY + 0.72 + hPhase * 0.48, midZ);
+          dynamicRefs.current.heartMesh.position.set(midX, midY + 0.74 + hPhase * 0.46, midZ);
           dynamicRefs.current.heartMesh.rotation.y = time * 1.8;
           dynamicRefs.current.heartMesh.scale.setScalar(
             Math.max(0.001, Math.sin(hPhase * Math.PI) * 0.9)
@@ -2046,14 +2773,15 @@ export default function GrowIsland3D({
         if (o.happyTimer > 0) o.happyTimer = Math.max(0, o.happyTimer - dt);
 
         if (o.isDragged) {
-          // Adorable dangling mid-air kick & inertial tilt while carried by user!
-          const kick = Math.sin(time * 24 + idx);
-          o.leftLeg.rotation.x = kick * 0.82;
-          o.rightLeg.rotation.x = -kick * 0.82;
-          o.leftArm.rotation.z = 2.45 + Math.sin(time * 18) * 0.35;
-          o.rightArm.rotation.z = -2.45 - Math.sin(time * 18) * 0.35;
-          o.leftArm.rotation.x = 0;
-          o.rightArm.rotation.x = 0;
+          // Adorable dangling mid-air kick & animated bendable-elbow flail while carried!
+          const kick = Math.sin(time * 22 + idx);
+          o.leftLeg.rotation.x = kick * 0.72;
+          o.rightLeg.rotation.x = -kick * 0.72;
+          o.leftShoulder.rotation.set(0.15, 0, -2.25 + Math.sin(time * 16) * 0.25);
+          o.rightShoulder.rotation.set(0.15, 0, 2.25 - Math.sin(time * 16) * 0.25);
+          o.leftElbow.rotation.set(-0.55, 0, 0.45 + Math.sin(time * 20) * 0.35);
+          o.rightElbow.rotation.set(-0.55, 0, -0.45 - Math.sin(time * 20) * 0.35);
+          o.head.rotation.z = Math.sin(time * 12) * 0.12;
           o.body.rotation.x += (o.dragTiltX - o.body.rotation.x) * 0.25;
           o.body.rotation.z += (o.dragTiltZ - o.body.rotation.z) * 0.25;
           o.dragTiltX *= 0.88;
@@ -2067,16 +2795,18 @@ export default function GrowIsland3D({
           const dz = o.target.z - o.pos.z;
           const dist = Math.hypot(dx, dz);
 
-          if (idx === 0 && dist > 0.08) {
-            // Hero Onky obstacle-avoidance steering + highland climb jump!
-            const speed = Math.min(2.6, dist * 3.0) * dt;
+          if (idx === 0 && dist > 0.1) {
+            // Hero Onky smooth tangential obstacle-avoidance steering + highland climb jump!
+            const speed = Math.min(2.85, Math.max(1.05, dist * 3.1)) * dt;
             const desiredVx = (dx / dist) * speed;
             const desiredVz = (dz / dist) * speed;
             const steered = collisionWorldRef.current.steerAndResolveCharacter(
               o.pos,
               desiredVx,
               desiredVz,
-              0.22
+              0.22,
+              o.target.x,
+              o.target.z
             );
             const nextGroundY = getTerrainHeight(steered.x, steered.z, curIsland.archetype);
 
@@ -2099,39 +2829,122 @@ export default function GrowIsland3D({
               });
             }
 
+            const movedDist = Math.hypot(steered.x - o.pos.x, steered.z - o.pos.z);
             o.pos.x = steered.x;
             o.pos.z = steered.z;
-            o.root.rotation.y = Math.atan2(steered.vx, steered.vz);
 
+            // Smooth shortest-angle facing based on actual resolved motion (zero twitching!)
+            if (movedDist > 0.0015) {
+              const targetYaw = Math.atan2(steered.vx, steered.vz);
+              let diff = targetYaw - o.root.rotation.y;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              o.root.rotation.y += diff * Math.min(1, dt * 14);
+            }
+
+            // Anti-stuck safeguard: if squeezed between tight props, hop cleanly or settle happily if already close!
+            ps.onkyStuckTimer += dt;
+            if (ps.onkyStuckTimer > 0.45) {
+              const progress = Math.hypot(
+                o.pos.x - ps.onkyLastCheckX,
+                o.pos.z - ps.onkyLastCheckZ
+              );
+              ps.onkyStuckTimer = 0;
+              ps.onkyLastCheckX = o.pos.x;
+              ps.onkyLastCheckZ = o.pos.z;
+              if (progress < 0.08) {
+                if (dist < 0.9) {
+                  // Already right beside destination -> settle cleanly instead of running in place!
+                  o.target.set(o.pos.x, o.pos.y, o.pos.z);
+                  o.happyTimer = Math.max(o.happyTimer, 0.75);
+                } else {
+                  // Tight pinch -> joyful cartoon hop + clear tangent sidestep toward goal!
+                  const safeNext = collisionWorldRef.current.resolveClearSpot(
+                    o.pos.x + (dx / dist) * 0.55,
+                    o.pos.z + (dz / dist) * 0.55,
+                    0.22,
+                    0.04,
+                    false
+                  );
+                  o.pos.x = safeNext.x;
+                  o.pos.z = safeNext.z;
+                  if (o.grounded) {
+                    o.vy = 4.4;
+                    o.grounded = false;
+                    o.squash.impulse(6.0, 1);
+                  }
+                }
+              }
+            }
+
+            // Lively cartoon run with naturally bending elbows!
             const stride = Math.sin(time * 16);
-            o.leftLeg.rotation.x = stride * 0.68;
-            o.rightLeg.rotation.x = -stride * 0.68;
-            o.leftArm.rotation.x = -stride * 0.58;
-            o.rightArm.rotation.x = stride * 0.58;
-            o.leftArm.rotation.z = 0.46;
-            o.rightArm.rotation.z = -0.46;
-            o.body.position.y = o.grounded ? Math.abs(Math.sin(time * 16)) * 0.075 : 0;
+            o.leftLeg.rotation.x = stride * 0.62;
+            o.rightLeg.rotation.x = -stride * 0.62;
+            o.leftShoulder.rotation.set(-stride * 0.52, 0, -0.18);
+            o.rightShoulder.rotation.set(stride * 0.52, 0, 0.18);
+            o.leftElbow.rotation.set(-0.65 - Math.max(0, stride) * 0.45, 0, 0.16);
+            o.rightElbow.rotation.set(-0.65 - Math.max(0, -stride) * 0.45, 0, -0.16);
+            o.head.rotation.z = stride * 0.05;
+            o.body.position.y = o.grounded ? Math.abs(Math.sin(time * 16)) * 0.065 : 0;
           } else {
+            if (idx === 0) {
+              ps.onkyStuckTimer = 0;
+              ps.onkyLastCheckX = o.pos.x;
+              ps.onkyLastCheckZ = o.pos.z;
+            }
             o.leftLeg.rotation.x *= 0.84;
             o.rightLeg.rotation.x *= 0.84;
+            const lerpR = 0.18;
             if (o.happyTimer > 0) {
-              // Excited overhead wave when tapped or dropped!
-              o.leftArm.rotation.z = 2.4 + Math.sin(time * 18) * 0.38;
-              o.rightArm.rotation.z = -2.4 - Math.sin(time * 18) * 0.38;
-              o.leftArm.rotation.x = 0;
-              o.rightArm.rotation.x = 0;
-              o.body.position.y = o.grounded ? Math.abs(Math.sin(time * 10)) * 0.065 : 0;
+              // Excited overhead cheer with lively bending elbows!
+              const w = Math.sin(time * 16) * 0.28;
+              o.leftShoulder.rotation.z += (-2.35 + w - o.leftShoulder.rotation.z) * 0.26;
+              o.rightShoulder.rotation.z += (2.35 - w - o.rightShoulder.rotation.z) * 0.26;
+              o.leftShoulder.rotation.x *= 0.8;
+              o.rightShoulder.rotation.x *= 0.8;
+              o.leftElbow.rotation.set(-0.25, 0, 0.55 + Math.sin(time * 18) * 0.35);
+              o.rightElbow.rotation.set(-0.25, 0, -0.55 - Math.sin(time * 18) * 0.35);
+              o.head.rotation.z = Math.sin(time * 10) * 0.1;
+              o.body.position.y = o.grounded ? Math.abs(Math.sin(time * 10)) * 0.06 : 0;
             } else if (hoveredOnkyIdxRef.current === idx) {
-              // Adorable subtle perk-up wiggle when cursor hovers over this clay Onky!
-              o.leftArm.rotation.z += (1.15 - o.leftArm.rotation.z) * 0.2;
-              o.rightArm.rotation.z += (-1.15 - o.rightArm.rotation.z) * 0.2;
-              o.body.position.y = Math.abs(Math.sin(time * 9.5 + idx)) * 0.07;
+              // Cute EYEZMAZE one-hand bent-elbow wave + curious head tilt on hover!
+              o.leftShoulder.rotation.z += (-0.16 - o.leftShoulder.rotation.z) * lerpR;
+              o.leftShoulder.rotation.x += (0 - o.leftShoulder.rotation.x) * lerpR;
+              o.leftElbow.rotation.set(-0.35, 0, 0.16);
+              o.rightShoulder.rotation.z += (2.15 - o.rightShoulder.rotation.z) * 0.22;
+              o.rightShoulder.rotation.x += (-0.25 - o.rightShoulder.rotation.x) * 0.22;
+              o.rightElbow.rotation.set(-0.2, 0, -0.35 + Math.sin(time * 12) * 0.45);
+              o.head.rotation.z += (0.14 - o.head.rotation.z) * 0.18;
+              o.body.position.y = Math.abs(Math.sin(time * 8.5 + idx)) * 0.05;
+            } else if (o.hasCamera) {
+              // Authentic GROW Island bent-elbow pose: cradling the vintage camera in front of chest!
+              const breath = Math.sin(time * 3.2) * 0.05;
+              o.leftShoulder.rotation.x += (-0.42 + breath - o.leftShoulder.rotation.x) * lerpR;
+              o.leftShoulder.rotation.z += (-0.22 - o.leftShoulder.rotation.z) * lerpR;
+              o.leftElbow.rotation.x += (-0.98 - o.leftElbow.rotation.x) * lerpR;
+              o.leftElbow.rotation.z += (0.48 - o.leftElbow.rotation.z) * lerpR;
+
+              o.rightShoulder.rotation.x += (-0.42 - breath - o.rightShoulder.rotation.x) * lerpR;
+              o.rightShoulder.rotation.z += (0.22 - o.rightShoulder.rotation.z) * lerpR;
+              o.rightElbow.rotation.x += (-0.98 - o.rightElbow.rotation.x) * lerpR;
+              o.rightElbow.rotation.z += (-0.48 - o.rightElbow.rotation.z) * lerpR;
+              o.head.rotation.z += (Math.sin(time * 1.8) * 0.04 - o.head.rotation.z) * 0.12;
+              o.body.position.y = Math.abs(Math.sin(time * 3.6)) * 0.025;
             } else {
-              o.leftArm.rotation.z += (0.46 - o.leftArm.rotation.z) * 0.18;
-              o.rightArm.rotation.z += (-0.46 - o.rightArm.rotation.z) * 0.18;
-              o.leftArm.rotation.x = Math.sin(time * 3 + idx) * 0.14;
-              o.rightArm.rotation.x = -Math.sin(time * 3 + idx) * 0.14;
-              o.body.position.y = Math.abs(Math.sin(time * (3.8 + idx * 0.4) + idx)) * 0.04;
+              // Natural relaxed hanging arms with gentle bent elbows (exact original Onky silhouette!)
+              const sway = Math.sin(time * 2.8 + idx * 1.4) * 0.08;
+              o.leftShoulder.rotation.x += (sway - o.leftShoulder.rotation.x) * lerpR;
+              o.leftShoulder.rotation.z += (-0.14 - o.leftShoulder.rotation.z) * lerpR;
+              o.leftElbow.rotation.x += (-0.34 - o.leftElbow.rotation.x) * lerpR;
+              o.leftElbow.rotation.z += (0.16 - o.leftElbow.rotation.z) * lerpR;
+
+              o.rightShoulder.rotation.x += (-sway - o.rightShoulder.rotation.x) * lerpR;
+              o.rightShoulder.rotation.z += (0.14 - o.rightShoulder.rotation.z) * lerpR;
+              o.rightElbow.rotation.x += (-0.34 - o.rightElbow.rotation.x) * lerpR;
+              o.rightElbow.rotation.z += (-0.16 - o.rightElbow.rotation.z) * lerpR;
+              o.head.rotation.z += (Math.sin(time * 1.6 + idx) * 0.05 - o.head.rotation.z) * 0.12;
+              o.body.position.y = Math.abs(Math.sin(time * (3.4 + idx * 0.4) + idx)) * 0.025;
             }
           }
 
@@ -2161,6 +2974,26 @@ export default function GrowIsland3D({
         const sq = Math.max(0.62, o.squash.step(dt, 240, 14));
         const xz = o.baseScale / Math.sqrt(sq);
         o.body.scale.set(xz, o.baseScale * sq, xz);
+        // Prevent Onky-vs-Onky physical overlap when two Onkys stand or walk close!
+        if (!o.isDragged) {
+          for (const other of allOnkys) {
+            if (other === o || !other.root.visible || other.isDragged) continue;
+            const sepX = o.pos.x - other.pos.x;
+            const sepZ = o.pos.z - other.pos.z;
+            const sepDist = Math.hypot(sepX, sepZ) || 0.001;
+            const minSep = (0.19 * o.baseScale + 0.19 * other.baseScale) + 0.04;
+            if (sepDist < minSep) {
+              const push = (minSep - sepDist) * 0.35;
+              o.pos.x += (sepX / sepDist) * push;
+              o.pos.z += (sepZ / sepDist) * push;
+            }
+          }
+        }
+        // Keep painted contact shadow strictly pinned on the ground surface even while jumping/dragged!
+        const curGroundY = getTerrainHeight(o.pos.x, o.pos.z, curIsland.archetype);
+        const liftH = Math.max(0, o.pos.y - curGroundY);
+        o.shadowDisc.position.y = curGroundY - o.pos.y + 0.012;
+        o.shadowDisc.scale.setScalar(Math.max(0.45, 1 - liftH * 0.35));
         o.root.position.copy(o.pos);
       });
 
@@ -2168,7 +3001,8 @@ export default function GrowIsland3D({
         dynamicRefs.current.flashLight.intensity *= 0.84;
       }
 
-      renderer.render(scene, camera);
+      renderer.clear();
+      outlineEffect.render(scene, camera);
       rafId = requestAnimationFrame(animate);
     };
 
@@ -2189,27 +3023,83 @@ export default function GrowIsland3D({
       dropShadowTex.dispose();
       rippleTex.dispose();
       controls.dispose();
-      envRT.dispose();
-      pmrem.dispose();
       renderer.dispose();
     };
   }, []);
 
-  // 2. Rebuild Annual Island Terrain Archetype whenever Year / Archetype changes!
+  // 2. Rebuild Annual Island Terrain Archetype, Off-Island Surroundings & Family Home Spots whenever Year / Archetype changes!
   useEffect(() => {
     const tc = terrainContainerRef.current;
     if (!tc) return;
     while (tc.children.length > 0) tc.remove(tc.children[0]);
 
+    const bp = getIslandBlueprint(island.archetype);
     const { group, foamRing1, foamRing2, oceanColor } = buildIslandTerrain3D(
       island.archetype
     );
     tc.add(group);
     dynamicRefs.current.foamRing1 = foamRing1;
     dynamicRefs.current.foamRing2 = foamRing2;
-    if (dynamicRefs.current.oceanMat) {
-      dynamicRefs.current.oceanMat.uniforms.uMidColor.value.setHex(oceanColor);
+
+    // Rebuild Off-Island World Surroundings (Sky Cloud-Sea / Desert Dunes / Polar Ice-Floes / Whale & Buoy!)
+    const sg = dynamicRefs.current.surroundingsGroup;
+    if (sg) {
+      while (sg.children.length > 0) sg.remove(sg.children[0]);
+      const { group: envGroup, bobbers, orbiters, desertMat } = buildWorldSurroundings3D(
+        island.archetype
+      );
+      sg.add(envGroup);
+      dynamicRefs.current.surroundingBobbers = bobbers;
+      dynamicRefs.current.surroundingOrbiters = orbiters;
+      dynamicRefs.current.desertMat = desertMat;
     }
+
+    // Common-Sense World Logic: Floating Sky Island & Desert Oasis have NO ocean!
+    const hasOcean = bp.surroundings !== "sky" && bp.surroundings !== "desert";
+    if (dynamicRefs.current.oceanMesh) {
+      dynamicRefs.current.oceanMesh.visible = hasOcean;
+    }
+    if (dynamicRefs.current.isletGroup) {
+      dynamicRefs.current.isletGroup.visible = bp.hasSatelliteIslet;
+    }
+    if (dynamicRefs.current.oceanMat && hasOcean) {
+      dynamicRefs.current.oceanMat.uniforms.uHasIslet.value = bp.hasSatelliteIslet ? 1.0 : 0.0;
+      dynamicRefs.current.oceanMat.uniforms.uMidColor.value.setHex(oceanColor);
+      if (bp.surroundings === "lake") {
+        dynamicRefs.current.oceanMat.uniforms.uShallowColor.value.setHex(0x6ee7d8);
+        dynamicRefs.current.oceanMat.uniforms.uDeepColor.value.setHex(0x137a78);
+      } else if (bp.surroundings === "canyon") {
+        dynamicRefs.current.oceanMat.uniforms.uShallowColor.value.setHex(0x52c8de);
+        dynamicRefs.current.oceanMat.uniforms.uDeepColor.value.setHex(0x166d94);
+      } else if (bp.surroundings === "caldera") {
+        dynamicRefs.current.oceanMat.uniforms.uShallowColor.value.setHex(0x7be0d6);
+        dynamicRefs.current.oceanMat.uniforms.uDeepColor.value.setHex(0x196978);
+      } else if (bp.surroundings === "tropical") {
+        dynamicRefs.current.oceanMat.uniforms.uShallowColor.value.setHex(0x2dd4bf);
+        dynamicRefs.current.oceanMat.uniforms.uDeepColor.value.setHex(0x0c74b8);
+      } else if (bp.surroundings === "polar") {
+        dynamicRefs.current.oceanMat.uniforms.uShallowColor.value.setHex(0x60b8f8);
+        dynamicRefs.current.oceanMat.uniforms.uDeepColor.value.setHex(0x0b3f8c);
+      } else {
+        dynamicRefs.current.oceanMat.uniforms.uShallowColor.value.setHex(0x36adf8);
+        dynamicRefs.current.oceanMat.uniforms.uDeepColor.value.setHex(0x1066cc);
+      }
+    }
+
+    // Smoothly align the 4-member Onky family (2 Adults + 2 Kids) onto THIS island's collision-free home spots!
+    const onkyRigs = [
+      dynamicRefs.current.heroOnky,
+      dynamicRefs.current.partnerOnky,
+      dynamicRefs.current.kidA,
+      dynamicRefs.current.kidB,
+    ];
+    bp.onkyHomeSpots.forEach((spot, i) => {
+      const rig = onkyRigs[i];
+      if (!rig || rig.isDragged) return;
+      rig.pos.set(spot.x, 0.45, spot.z);
+      rig.target.set(spot.x, 0.45, spot.z);
+      rig.root.position.set(spot.x, 0.45, spot.z);
+    });
   }, [island.archetype]);
 
   // 3. Sync Sky Dome, Sun/Moon, Studio IBL, Rim/Bounce Lights & Moving Train Headlamp
@@ -2312,31 +3202,33 @@ export default function GrowIsland3D({
         oceanMat.uniforms.uSkyHorizonColor.value.setHex(0xffbe7a);
       }
     } else {
-      if (scene) scene.environmentIntensity = 0.44;
-      sunLight.color.setHex(0xfff9ed);
-      sunLight.intensity = 1.4;
-      hemiLight.color.setHex(0xe5f7ff);
-      hemiLight.groundColor.setHex(0x739c64);
-      hemiLight.intensity = 0.88;
+      sunLight.color.setHex(0xfff1d2); // Warm afternoon golden-cream sunlight
+      sunLight.intensity = 1.22;
+      hemiLight.color.setHex(0xd4f1ff); // Sky-blue luminous fill so shadows feel airy & cozy!
+      hemiLight.groundColor.setHex(0x7cb838);
+      hemiLight.intensity = 0.94;
       if (rimLight) {
-        rimLight.color.setHex(0xa5d8ff);
-        rimLight.intensity = 0.46;
+        rimLight.color.setHex(0xffdfa8);
+        rimLight.intensity = 0.44;
       }
       if (oceanBounceLight) {
-        oceanBounceLight.color.setHex(0x5eead4);
-        oceanBounceLight.intensity = 0.34;
+        oceanBounceLight.color.setHex(0x67e8f9);
+        oceanBounceLight.intensity = 0.28;
       }
       if (trainHeadlampLight) trainHeadlampLight.intensity = 0;
       if (lighthouseBeamMat) lighthouseBeamMat.opacity = 0.0;
       nightLights.forEach((l) => (l.intensity = 0));
       if (skyEnv) {
-        skyEnv.skyMat.uniforms.uZenithColor.value.setHex(0x1080e8);
-        skyEnv.skyMat.uniforms.uMidSkyColor.value.setHex(0x4ac2ff);
-        skyEnv.skyMat.uniforms.uHorizonColor.value.setHex(0xb8eeff);
+        // Rich azure-to-cyan EYEZMAZE sky with gentle golden afternoon sun warmth in upper right!
+        skyEnv.skyMat.uniforms.uZenithColor.value.setHex(0x0088e6);
+        skyEnv.skyMat.uniforms.uMidSkyColor.value.setHex(0x10b2f5);
+        skyEnv.skyMat.uniforms.uHorizonColor.value.setHex(0x4dd6ff);
         skyEnv.sunGroup.visible = true;
-        skyEnv.sunGroup.position.set(11.8, 0.35, -42);
-        skyEnv.sunCoreMat.color.setHex(0xfffce0);
-        skyEnv.sunHaloMat.color.setHex(0xffffff);
+        skyEnv.sunGroup.position.set(17.5, 4.2, -46);
+        skyEnv.sunGroup.scale.setScalar(0.55); // Tasteful compact storybook sun (zero blinding glare!)
+        skyEnv.sunCoreMat.color.setHex(0xfffbe0);
+        skyEnv.sunHaloMat.color.setHex(0xffe8a3);
+        skyEnv.sunHaloMat.opacity = 0.58;
         skyEnv.moonGroup.visible = false;
         skyEnv.starsGroup.visible = false;
         skyEnv.auroraMesh.visible = false;
@@ -2346,16 +3238,46 @@ export default function GrowIsland3D({
         dynamicRefs.current.firefliesGroup.visible = false;
       }
       if (oceanMat) {
+        // Authentic EYEZMAZE GROW Island vibrant cobalt-royal blue sea + crisp white bubbly foam!
         oceanMat.uniforms.uSunDir.value.set(0.32, 0.28, -0.9).normalize();
-        oceanMat.uniforms.uShallowColor.value.setHex(0x4beaf0);
-        oceanMat.uniforms.uMidColor.value.setHex(0x289ef5);
-        oceanMat.uniforms.uDeepColor.value.setHex(0x1b7de0);
+        oceanMat.uniforms.uShallowColor.value.setHex(0x36adf8);
+        oceanMat.uniforms.uMidColor.value.setHex(0x187ae3);
+        oceanMat.uniforms.uDeepColor.value.setHex(0x1066cc);
         oceanMat.uniforms.uFoamColor.value.setHex(0xffffff);
         oceanMat.uniforms.uSunColor.value.setHex(0xfffbe0);
-        oceanMat.uniforms.uSkyHorizonColor.value.setHex(0xaae8ff);
+        oceanMat.uniforms.uSkyHorizonColor.value.setHex(0x14dbf7);
       }
     }
-  }, [effectiveSky, modelsLoaded]);
+
+    // Sync micro-atmosphere mote palette to current island archetype & time-of-day!
+    const motes = dynamicRefs.current.ambientMotes;
+    const arch = island.archetype;
+    if (motes.length > 0) {
+      const palette: number[] =
+        effectiveSky === "aurora"
+          ? [0x6ee7b7, 0x93c5fd, 0xfef08a]
+          : arch === "winter-glacier"
+          ? [0xffffff, 0xe0f2fe]
+          : arch === "floating-cloud"
+          ? [0xffffff, 0xfef9c3]
+          : arch === "volcanic-hotspring"
+          ? effectiveSky === "sunset"
+            ? [0xfdba74, 0xfde047]
+            : [0xffffff, 0xfed7aa]
+          : arch === "desert-oasis"
+          ? [0xfde68a, 0xfef3c7]
+          : [0xffccd5, 0xfef08a, 0xffffff];
+      motes.forEach((m, i) => {
+        const mat = m.material as THREE.MeshBasicMaterial;
+        mat.color.setHex(palette[i % palette.length]);
+        mat.opacity = effectiveSky === "aurora" ? 0.82 : arch === "winter-glacier" ? 0.85 : 0.62;
+      });
+    }
+    if (dynamicRefs.current.lampHalosGroup) {
+      dynamicRefs.current.lampHalosGroup.visible =
+        effectiveSky === "sunset" || effectiveSky === "aurora";
+    }
+  }, [effectiveSky, island.archetype, modelsLoaded]);
 
   // 4. Rebuild Biomes, Whimsical LV1-LV3 Props, Cross-Biome Combos & Secret Endings!
   useEffect(() => {
@@ -2372,7 +3294,8 @@ export default function GrowIsland3D({
 
     const getLatestPhoto = (b: BiomeType): string | undefined => {
       const ts = island.biomes[b].trips;
-      return ts[ts.length - 1]?.photos[0]?.url;
+      const rawUrl = ts[ts.length - 1]?.photos[0]?.url;
+      return rawUrl ? withBasePath(rawUrl) : undefined;
     };
 
     const getRegionForBiome = (b: BiomeType): RegionStyle => {
@@ -2397,8 +3320,11 @@ export default function GrowIsland3D({
     };
 
     const getCustomAssetForBiome = (b: BiomeType): ProceduralAssetRecipe | undefined => {
-      const bTrips = island.biomes[b].trips;
-      return bTrips[bTrips.length - 1]?.customAsset;
+      // Pick the MOST RECENTLY CREATED trip with a customAsset (so adding an earlier travel date still shows immediately!)
+      const withCustom = island.biomes[b].trips
+        .filter((t) => Boolean(t.customAsset))
+        .sort((a, bTrip) => (bTrip.createdAt || 0) - (a.createdAt || 0));
+      return withCustom[0]?.customAsset;
     };
 
     /**
@@ -2407,12 +3333,19 @@ export default function GrowIsland3D({
      * distinct customAsset so BOTH landmarks stay visible side-by-side instead of erasing the earlier trip!
      */
     const getSecondaryCustomAssetForBiome = (b: BiomeType): ProceduralAssetRecipe | undefined => {
-      const bTrips = island.biomes[b].trips;
-      if (bTrips.length < 2) return undefined;
-      const latest = bTrips[bTrips.length - 1];
-      for (let i = bTrips.length - 2; i >= 0; i--) {
-        const candidate = bTrips[i].customAsset;
-        if (candidate && (!latest.customAsset || candidate.kind !== latest.customAsset.kind || bTrips[i].id !== latest.id)) {
+      const withCustom = island.biomes[b].trips
+        .filter((t) => Boolean(t.customAsset))
+        .sort((a, bTrip) => (bTrip.createdAt || 0) - (a.createdAt || 0));
+      if (withCustom.length < 2) return undefined;
+      const latest = withCustom[0];
+      for (let i = 1; i < withCustom.length; i++) {
+        const candidate = withCustom[i].customAsset;
+        if (
+          candidate &&
+          (!latest.customAsset ||
+            candidate.label !== latest.customAsset.label ||
+            withCustom[i].id !== latest.id)
+        ) {
           return candidate;
         }
       }
@@ -2438,7 +3371,7 @@ export default function GrowIsland3D({
           holder.add(normalizeModel(cache[customGlbUrl], targetH));
         } else {
           const gltfLoader = new GLTFLoader();
-          gltfLoader.load(customGlbUrl, (gltf) => {
+          gltfLoader.load(withBasePath(customGlbUrl), (gltf) => {
             cache[customGlbUrl] = gltf.scene;
             holder.add(normalizeModel(gltf.scene, targetH));
           });
@@ -2483,9 +3416,15 @@ export default function GrowIsland3D({
       }
     };
 
-    // Reset Physical Collision World and register every solid footprint!
+    // Reset Physical Collision World and register every solid footprint from THIS island's unique blueprint!
+    const bp = getIslandBlueprint(island.archetype);
+    const sl = bp.slots;
     const colWorld = collisionWorldRef.current;
     colWorld.clear();
+    bp.streetLamps.forEach((l) => {
+      colWorld.register({ id: l.id, x: l.x, z: l.z, radius: l.radius + 0.08 });
+    });
+    colWorld.register({ id: "coast-palm", x: sl.coastPalm.x, z: sl.coastPalm.z, radius: 0.28 });
 
     const spawn = (
       key: keyof typeof CC0_MODELS,
@@ -2503,45 +3442,140 @@ export default function GrowIsland3D({
       return m;
     };
 
-    // ---- 1. MOUNTAIN (Clean Alpine Hero: Snow Peak + Chalet + Suitcase Gondola + Sun-Halo Crown) ----
+    // ---- 0. INDIVIDUAL PER-TRIP 3D MODELS LAYER (12 Collision-Safe Slots + Smart Cross-Biome Borrowing!) ----
+    const tripModelsGroup = tripModelsGroupRef.current;
+    const occupiedSlots = island.slotAllocation.bySlotId;
+    if (tripModelsGroup) {
+      clearGroup(tripModelsGroup);
+      const activeIds = new Set<string>();
+
+      island.slotAllocation.placed.forEach(({ trip, slot }) => {
+        activeIds.add(trip.id);
+        const holder = new THREE.Group();
+        holder.position.set(slot.x, slot.y, slot.z);
+        holder.userData.tripId = trip.id;
+        holder.userData.biome = trip.biome;
+        holder.userData.baseY = slot.y;
+        holder.userData.slotPos = [slot.x, slot.y, slot.z];
+
+        const tripClayId: ClayLandmarkId = hybridMode
+          ? trip.landmarkSprite || detectClayLandmark(trip.location, trip.biome)
+          : "none";
+        const lv = island.biomes[trip.biome].level;
+
+        let visualObj: THREE.Object3D | null = null;
+        if (trip.customModelUrl) {
+          const glbObj = spawnClayLandmark("pavilion-china", 0, 0, 0, 1.45 * slot.scale, trip.customModelUrl, undefined);
+          if (glbObj) {
+            glbObj.rotation.y = slot.rotY;
+            visualObj = glbObj;
+          }
+        } else if (trip.customAsset) {
+          const customObj = buildCustomRecipeAsset3D(trip.customAsset);
+          customObj.scale.setScalar(slot.scale);
+          customObj.rotation.y = slot.rotY;
+          visualObj = customObj;
+        } else if (tripClayId !== "none") {
+          const sc = buildSculptedLandmark3D(tripClayId);
+          const targetMult = (lv >= 3 ? 1.05 : 0.88) * slot.scale;
+          sc.scale.setScalar(targetMult);
+          sc.rotation.y = slot.rotY;
+          visualObj = sc;
+        } else {
+          // Authentic EYEZMAZE biome fallback landmark for seed/minimal trips without customAsset!
+          if (trip.biome === "mountain") {
+            visualObj = spawn("townHouse", 0.72, 0, 0, 0, slot.rotY);
+          } else if (trip.biome === "heritage") {
+            const hObj = lv >= 3 ? buildPagoda3D() : buildTorii3D();
+            if (lv < 3) hObj.scale.setScalar(0.82);
+            hObj.rotation.y = slot.rotY;
+            visualObj = hObj;
+          } else if (trip.biome === "city") {
+            const cObj =
+              lv === 1
+                ? spawn("cityShop", 0.82, 0, 0, 0, slot.rotY)
+                : buildClaySkyscraper3D(lv >= 3 ? 1.88 : 1.52, 0x93c5fd, 0xfef3c7);
+            if (cObj) cObj.rotation.y = slot.rotY;
+            visualObj = cObj;
+          } else if (trip.biome === "forest") {
+            const mObj = buildMushroomTent();
+            mObj.scale.setScalar(slot.scale);
+            visualObj = mObj;
+          } else if (trip.biome === "coast") {
+            visualObj = spawn("townVilla", 0.78, 0, 0, 0, slot.rotY);
+          } else {
+            const oObj = lv >= 2 ? buildObservatory3D() : spawn("tent", 0.56, 0, 0, 0, slot.rotY);
+            visualObj = oObj;
+          }
+        }
+
+        if (visualObj) {
+          holder.add(visualObj);
+          const sh = createContactShadowDisc(slot.radius * 1.15, slot.radius * 0.95, 0.18);
+          sh.position.set(0, 0.012, 0);
+          holder.add(sh);
+          tripModelsGroup.add(holder);
+          colWorld.register({ id: `trip-${trip.id}`, x: slot.x, z: slot.z, radius: slot.radius });
+
+          // Individual per-trip spring pop-in animation (fires ONLY when this specific model newly builds or changes!)
+          const seenKey = `${island.year}-${island.archetype}-${trip.id}-${slot.slotId}-${trip.customAsset?.label || ""}-${trip.customAsset?.aiParts?.length || 0}`;
+          const prev = tripSpringsRef.current[trip.id];
+          if (!prev) {
+            const sp = new SpringDamper(1);
+            sp.impulse(10.5, 0.16);
+            tripSpringsRef.current[trip.id] = { spring: sp, seenKey };
+            particleSysRef.current?.emitBurst(new THREE.Vector3(slot.x, slot.y + 0.12, slot.z), 8, 0xffffff, {
+              speed: 1.5,
+              upSpeed: 2.2,
+              floorY: slot.y,
+              bounce: 0.4,
+              scale: 0.78,
+              life: 0.68,
+            });
+          } else if (prev.seenKey !== seenKey) {
+            prev.seenKey = seenKey;
+            prev.spring.impulse(9.5, 0.22);
+          }
+        }
+      });
+
+      // Clean up springs for trips no longer visible (so chronological playback re-triggers pop-in on every replay!)
+      Object.keys(tripSpringsRef.current).forEach((tid) => {
+        if (!activeIds.has(tid)) delete tripSpringsRef.current[tid];
+      });
+    }
+
+    // ---- 1. MOUNTAIN (Ambient Archetype Peak + Gondola + Summit Crown; Trips rendered individually above!) ----
     {
       const g = groups.mountain;
       clearGroup(g);
       const lv = island.biomes.mountain.level;
       const extra = island.biomes.mountain.extraCount;
-      const customRecipe = getCustomAssetForBiome("mountain");
-      triggerSpringIfChanged("mountain", `${island.year}-${lv}-${extra}-${customRecipe?.kind || ""}-${modelsLoaded}`);
+      triggerSpringIfChanged("mountain", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
       dynamicRefs.current.gondola = null;
       dynamicRefs.current.waterfallDrops = [];
 
       if (lv > 0) {
-        const mtn = buildSnowMountains3D(lv >= 2);
-        mtn.position.set(0.25, 0.96, -1.58);
+        const mtn = buildArchetypeMountain3D(island.archetype, lv >= 2);
+        mtn.position.set(bp.mountain.x, 0.96, bp.mountain.z);
         g.add(mtn);
-        colWorld.register({ id: "mountain", x: 0.25, z: -1.58, radius: 1.1 });
+        colWorld.register({ id: "mountain", x: bp.mountain.x, z: bp.mountain.z, radius: bp.mountain.baseRadius });
 
-        if (customRecipe) {
-          const customObj = buildCustomRecipeAsset3D(customRecipe);
-          customObj.scale.setScalar(0.82);
-          customObj.position.set(1.38, 0.96, -1.35);
-          g.add(customObj);
-          colWorld.register({ id: "chalet", x: 1.38, z: -1.35, radius: 0.48 });
-        } else if (lv >= 2) {
-          const chalet = spawn("townHouse", 0.72, 1.38, 0.96, -1.35, -0.5);
+        if (!occupiedSlots["mountain-1"] && lv >= 2) {
+          const chalet = spawn("townHouse", 0.72, sl.chalet.x, 0.96, sl.chalet.z, sl.chalet.rotY);
           if (chalet) {
             g.add(chalet);
-            colWorld.register({ id: "chalet", x: 1.38, z: -1.35, radius: 0.45 });
+            colWorld.register({ id: "chalet", x: sl.chalet.x, z: sl.chalet.z, radius: 0.42 });
           }
         }
 
         if (extra >= 1) {
-          const extraPine = spawn("treePine", 0.65, 1.85, 0.96, -1.55);
+          const extraPine = spawn("treePine", 0.62, sl.chalet.x + (sl.chalet.x > 0 ? 0.55 : -0.55), 0.96, sl.chalet.z - 0.15);
           if (extraPine) g.add(extraPine);
         }
 
         if (lv >= 2) {
-          // Collision-audited Gondola Cable + physical lower & upper support masts (ZERO mountain clipping!)
-          const gCfg = SCENE_LAYOUT.gondola;
+          const gCfg = bp.gondola;
           const cablePts = [
             new THREE.Vector3(gCfg.start.x, gCfg.start.y + 0.08, gCfg.start.z),
             new THREE.Vector3(gCfg.end.x, gCfg.end.y + 0.08, gCfg.end.z),
@@ -2553,19 +3587,17 @@ export default function GrowIsland3D({
             )
           );
           const mastMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 });
-          // Lower station pole anchored on northern highland grass
           const lowH = gCfg.start.y + 0.1 - 0.96;
           const lowMast = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, lowH, 8), mastMat);
           lowMast.position.set(gCfg.start.x, 0.96 + lowH / 2, gCfg.start.z);
           lowMast.castShadow = true;
-          // Upper summit arm anchoring cable cleanly into the snow peak shoulder
-          const armDir = new THREE.Vector3(0.25 - gCfg.end.x, 0, -1.58 - gCfg.end.z);
+          const armDir = new THREE.Vector3(bp.mountain.x - gCfg.end.x, 0, bp.mountain.z - gCfg.end.z);
           const armLen = armDir.length();
           const topArm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, armLen, 8), mastMat);
           topArm.position.set(
-            (gCfg.end.x + 0.25) / 2,
+            (gCfg.end.x + bp.mountain.x) / 2,
             gCfg.end.y + 0.08,
-            (gCfg.end.z - 1.58) / 2
+            (gCfg.end.z + bp.mountain.z) / 2
           );
           topArm.rotation.x = Math.PI / 2;
           topArm.rotation.z = -Math.atan2(armDir.x, armDir.z);
@@ -2576,333 +3608,203 @@ export default function GrowIsland3D({
           dynamicRefs.current.gondola = suitcase;
         }
 
-        if (lv >= 3) {
+        if (
+          lv >= 3 &&
+          bp.mountainShape !== "volcano-crater" &&
+          bp.mountainShape !== "caldera-lava" &&
+          bp.mountainShape !== "sky-crystal" &&
+          bp.mountainShape !== "red-butte"
+        ) {
           const hood = buildLensHoodSummit();
-          hood.position.set(0.25, 3.12, -1.58);
+          hood.position.set(bp.mountain.x, 0.96 + bp.mountain.height + 0.04, bp.mountain.z);
           g.add(hood);
         }
       }
     }
 
-    // ---- 2. HERITAGE (One Clean Hero Landmark — Replace, NEVER Stack!) ----
+    // ---- 2. HERITAGE (Ambient Autumn Grove; Trips rendered individually in tripModelsGroup!) ----
     {
       const g = groups.heritage;
       clearGroup(g);
       const lv = island.biomes.heritage.level;
       const extra = island.biomes.heritage.extraCount;
       const reg = getRegionForBiome("heritage");
-      const clayId = getClayLandmarkForBiome("heritage");
-      const customRecipe = getCustomAssetForBiome("heritage");
-      triggerSpringIfChanged("heritage", `${island.year}-${lv}-${extra}-${reg}-${clayId}-${customRecipe?.kind || ""}-${hybridMode}-${modelsLoaded}`);
+      triggerSpringIfChanged("heritage", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
 
       if (lv > 0) {
-        colWorld.register({ id: "heritage", x: -3.22, z: 0.12, radius: 0.8 });
+        const m1 = spawn(
+          reg === "desert" || island.archetype === "desert-oasis" ? "cactus" : "treeAutumn",
+          0.78,
+          sl.heritageTree.x,
+          0.45,
+          sl.heritageTree.z
+        );
+        if (m1) g.add(m1);
 
-        const customGlb = getCustomModelUrlForBiome("heritage");
-        if (customRecipe || customGlb || (clayId !== "none" && lv >= 2)) {
-          const m1 = spawn(reg === "desert" ? "cactus" : "treeAutumn", 0.78, -3.55, 0.45, 0.88);
-          if (m1) g.add(m1);
-          const sprite = spawnClayLandmark(
-            clayId === "none" ? "pavilion-china" : clayId,
-            -3.22,
-            0.45,
-            0.08,
-            lv >= 3 ? 1.62 : 1.28,
-            customGlb,
-            customRecipe
-          );
-          if (sprite) g.add(sprite);
-        } else {
-          const m1 = spawn("treeAutumn", 0.85, -3.48, 0.45, 0.72);
-          if (m1) g.add(m1);
-          if (lv === 2) {
-            const torii = buildTorii3D();
-            torii.scale.setScalar(0.8);
-            torii.position.set(-3.18, 0.45, 0.15);
-            torii.rotation.y = 0.55;
-            g.add(torii);
-          } else if (lv >= 3) {
-            const pagoda = buildPagoda3D();
-            pagoda.position.set(-3.18, 0.45, 0.05);
-            g.add(pagoda);
-          }
-        }
-        // More heritage trips -> Dual-Slot Showcase (show 2nd distinct landmark!) or extra autumn grove!
-        const secHeritage = getSecondaryCustomAssetForBiome("heritage");
-        if (secHeritage) {
-          const secObj = buildCustomRecipeAsset3D(secHeritage);
-          secObj.scale.setScalar(0.68);
-          const hs = SCENE_LAYOUT.dualSlots.heritage;
-          secObj.position.set(hs.x, 0.45, hs.z);
-          secObj.rotation.y = 0.52;
-          g.add(secObj);
-          colWorld.register({ id: "heritage-secondary", x: hs.x, z: hs.z, radius: hs.radius });
-        } else if (extra >= 1) {
-          const extraTree = spawn("treeAutumn", 0.72, -3.35, 0.45, -0.82);
+        if (!occupiedSlots["heritage-2"] && extra >= 1) {
+          const extraTree = spawn("treeAutumn", 0.72, sl.heritage.x - 0.1, 0.45, -0.82);
           if (extraTree) g.add(extraTree);
         }
       }
     }
 
-    // ---- 3. CITY (One Clean East Skyline Hero — Replace, NEVER Stack!) ----
+    // ---- 3. CITY (Ambient Extra Skyline when Slots Free; Trips rendered individually in tripModelsGroup!) ----
     {
       const g = groups.city;
       clearGroup(g);
       const lv = island.biomes.city.level;
       const extra = island.biomes.city.extraCount;
-      const clayId = getClayLandmarkForBiome("city");
-      const customRecipe = getCustomAssetForBiome("city");
-      triggerSpringIfChanged("city", `${island.year}-${lv}-${extra}-${clayId}-${customRecipe?.kind || ""}-${hybridMode}-${modelsLoaded}`);
+      triggerSpringIfChanged("city", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
 
       if (lv > 0) {
-        colWorld.register({ id: "city", x: 3.25, z: 0.15, radius: 0.9 });
-
-        const customGlb = getCustomModelUrlForBiome("city");
-        if (customRecipe || customGlb || (clayId !== "none" && lv >= 2)) {
-          const sprite = spawnClayLandmark(
-            clayId === "none" ? "liberty-nyc" : clayId,
-            3.22,
-            0.45,
-            -0.05,
-            lv >= 3 ? 1.85 : 1.42,
-            customGlb,
-            customRecipe
-          );
-          if (sprite) g.add(sprite);
-          if (lv >= 3) {
-            const skyA = buildClaySkyscraper3D(1.42, 0x7dd3fc, 0xfef3c7);
-            skyA.position.set(3.42, 0.45, 0.96);
-            skyA.rotation.y = -0.4;
-            g.add(skyA);
-          }
-        } else {
-          if (lv === 1) {
-            const shop = spawn("cityShop", 0.82, 3.2, 0.45, 0.35, -0.5);
-            if (shop) g.add(shop);
-          } else if (lv === 2) {
-            const skyA = buildClaySkyscraper3D(1.52, 0x7dd3fc, 0xfef3c7);
-            skyA.position.set(3.28, 0.45, 0.25);
-            skyA.rotation.y = -0.35;
-            g.add(skyA);
-          } else {
-            const skyB = buildClaySkyscraper3D(1.92, 0x93c5fd, 0xfef3c7);
-            skyB.position.set(3.22, 0.45, -0.15);
-            skyB.rotation.y = -0.45;
-            const skyA = buildClaySkyscraper3D(1.38, 0x67e8f9, 0xfffbeb);
-            skyA.position.set(3.42, 0.45, 0.96);
-            skyA.rotation.y = -0.35;
-            g.add(skyB, skyA);
-          }
+        if (!occupiedSlots["city-3"] && lv >= 3) {
+          const skyA = buildClaySkyscraper3D(1.42, 0x7dd3fc, 0xfef3c7);
+          skyA.position.set(sl.citySkyA.x, 0.45, sl.citySkyA.z);
+          skyA.rotation.y = -0.4;
+          g.add(skyA);
         }
-
-        // LOGICAL UPGRADE + DUAL-SLOT SHOWCASE: 2nd distinct city landmark or extra pastel skyscraper!
-        const secCity = getSecondaryCustomAssetForBiome("city");
-        if (secCity) {
-          const secObj = buildCustomRecipeAsset3D(secCity);
-          secObj.scale.setScalar(0.76);
-          const cs = SCENE_LAYOUT.dualSlots.city;
-          secObj.position.set(cs.x, 0.45, cs.z);
-          secObj.rotation.y = -0.55;
-          g.add(secObj);
-          colWorld.register({ id: "city-secondary", x: cs.x, z: cs.z, radius: cs.radius });
-        } else if (extra >= 1) {
+        if (!occupiedSlots["city-2"] && extra >= 1) {
           const extraTower = buildClaySkyscraper3D(1.66, 0xf9a8d4, 0xfffbeb);
-          extraTower.position.set(3.05, 0.45, -1.05);
+          extraTower.position.set(sl.cityDual.x, 0.45, sl.cityDual.z);
           extraTower.rotation.y = -0.55;
           g.add(extraTower);
-        }
-        if (extra >= 2) {
-          const extraShop = spawn("cityShop", 0.78, 3.08, 0.45, 1.58, -0.6);
-          if (extraShop) g.add(extraShop);
         }
       }
     }
 
-    // ---- 4. FOREST (Clean Inner Meadow Pond — 100% Inside Railway Ring, ZERO Water-Train Clipping!) ----
+    // ---- 4. FOREST (Inner Meadow Pond + Grove + Vinyl Stump; Trips rendered individually in tripModelsGroup!) ----
     {
       const g = groups.forest;
       clearGroup(g);
       const lv = island.biomes.forest.level;
       const extra = island.biomes.forest.extraCount;
-      const customRecipe = getCustomAssetForBiome("forest");
-      triggerSpringIfChanged("forest", `${island.year}-${lv}-${extra}-${customRecipe?.kind || ""}-${modelsLoaded}`);
+      triggerSpringIfChanged("forest", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
       dynamicRefs.current.balloon = null;
       dynamicRefs.current.vinylDisc = null;
 
       if (lv > 0) {
-        const t1 = spawn("treePine", 0.86, -1.28, 0.45, 0.28);
-        const t2 = spawn("treeOak", 0.82, 1.32, 0.45, 0.18);
+        const treeKeyA = island.archetype === "desert-oasis" ? "palm" : "treePine";
+        const treeKeyB = island.archetype === "desert-oasis" ? "palm" : "treeOak";
+        const t1 = spawn(treeKeyA, 0.86, sl.treePine.x, 0.45, sl.treePine.z);
+        const t2 = spawn(treeKeyB, 0.82, sl.treeOak.x, 0.45, sl.treeOak.z);
         if (t1) {
           g.add(t1);
-          colWorld.register({ id: "pine", x: -1.28, z: 0.28, radius: 0.32 });
+          colWorld.register({ id: "pine", x: sl.treePine.x, z: sl.treePine.z, radius: 0.30 });
         }
         if (t2) {
           g.add(t2);
-          colWorld.register({ id: "oak", x: 1.32, z: 0.18, radius: 0.32 });
+          colWorld.register({ id: "oak", x: sl.treeOak.x, z: sl.treeOak.z, radius: 0.30 });
         }
 
-        if (customRecipe) {
-          const customObj = buildCustomRecipeAsset3D(customRecipe);
-          customObj.scale.setScalar(0.86);
-          customObj.position.set(-1.12, 0.45, 0.96);
-          g.add(customObj);
-          colWorld.register({ id: "mushroom", x: -1.12, z: 0.96, radius: 0.48 });
-        } else if (lv >= 2) {
+        if (!occupiedSlots["forest-1"] && lv >= 2) {
           const mush = buildMushroomTent();
-          mush.position.set(-1.12, 0.45, 0.96);
+          mush.position.set(sl.mushroom.x, 0.45, sl.mushroom.z);
           g.add(mush);
-          colWorld.register({ id: "mushroom", x: -1.12, z: 0.96, radius: 0.42 });
+          colWorld.register({ id: "mushroom", x: sl.mushroom.x, z: sl.mushroom.z, radius: 0.40 });
         }
 
         if (lv >= 2) {
-          // Tranquil central pond neatly contained inside the railway ring (z from -0.35 to +0.75)
+          const pondColor =
+            island.archetype === "desert-oasis"
+              ? 0x10b981
+              : island.archetype === "winter-glacier"
+              ? 0xbae6fd
+              : 0x38bdf8;
           const lake = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.62, 0.62, 0.06, 32),
-            new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.18, metalness: 0.12 })
+            new THREE.CylinderGeometry(sl.pond.radius, sl.pond.radius, 0.06, 32),
+            new THREE.MeshStandardMaterial({ color: pondColor, roughness: 0.18, metalness: 0.12 })
           );
-          lake.position.set(-0.08, 0.44, 0.2);
+          lake.position.set(sl.pond.x, 0.44, sl.pond.z);
           lake.scale.set(1.16, 1, 0.82);
           g.add(lake);
-          colWorld.register({ id: "lake", x: -0.08, z: 0.2, radius: 0.74 });
+          colWorld.register({ id: "lake", x: sl.pond.x, z: sl.pond.z, radius: sl.pond.radius + 0.10 });
         }
 
-        // LOGICAL UPGRADE: More nature/outdoor trips grow richer forest groves & outdoor campfires!
         if (extra >= 1) {
-          const t3 = spawn("treePine", 0.72, -1.62, 0.45, 0.58);
-          const fire = spawn("campfire", 0.26, -0.58, 0.45, 1.15);
+          const t3 = spawn(treeKeyA, 0.72, sl.treePine.x - 0.28, 0.45, sl.treePine.z + 0.28);
+          const fire = spawn("campfire", 0.26, sl.pond.x - 0.42, 0.45, sl.pond.z + 0.85);
           if (t3) g.add(t3);
           if (fire) g.add(fire);
         }
 
-        if (lv >= 3) {
+        if (!occupiedSlots["forest-2"] && lv >= 3) {
           const { group: vinyl, disc } = buildVinylStump();
-          vinyl.position.set(1.18, 0.45, 0.92);
+          vinyl.position.set(sl.vinyl.x, 0.45, sl.vinyl.z);
           g.add(vinyl);
-          colWorld.register({ id: "vinyl", x: 1.18, z: 0.92, radius: 0.44 });
+          colWorld.register({ id: "vinyl", x: sl.vinyl.x, z: sl.vinyl.z, radius: 0.42 });
           dynamicRefs.current.vinylDisc = disc;
         }
       }
     }
 
-    // ---- 5. COAST (Clean South Bay Hero + Lighthouse + Outer Sea Sailboat) ----
+    // ---- 5. COAST (Unique Per-Island Dock / Sky-Airship Pier / Caravan Post + Palm + Lighthouse + Sailboat) ----
     {
       const g = groups.coast;
       clearGroup(g);
       const lv = island.biomes.coast.level;
       const extra = island.biomes.coast.extraCount;
-      const clayId = getClayLandmarkForBiome("coast");
-      const customRecipe = getCustomAssetForBiome("coast");
-      triggerSpringIfChanged("coast", `${island.year}-${lv}-${extra}-${clayId}-${customRecipe?.kind || ""}-${hybridMode}-${modelsLoaded}`);
+      triggerSpringIfChanged("coast", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
       dynamicRefs.current.sailBoat = null;
       dynamicRefs.current.lighthouseBeam = null;
       dynamicRefs.current.lighthouseBeamMat = null;
 
       if (lv > 0) {
-        const dp = getDockPlacement(island.archetype);
-        const dock = spawn("dock", dp.scale, dp.x, dp.y, dp.z, dp.rotY);
-        if (dock) g.add(dock);
-
-        if (lv >= 2 || customRecipe) {
-          const customGlb = getCustomModelUrlForBiome("coast");
-          if (customRecipe || customGlb || clayId !== "none") {
-            const sprite = spawnClayLandmark(
-              clayId === "none" ? "eiffel-paris" : clayId,
-              -1.5,
-              0.45,
-              2.82,
-              lv >= 3 ? 1.56 : 1.24,
-              customGlb,
-              customRecipe
-            );
-            if (sprite) g.add(sprite);
-          } else {
-            const villa = spawn("townVilla", 0.78, -1.38, 0.45, 2.88, 0.25);
-            if (villa) g.add(villa);
-          }
-          colWorld.register({ id: "coast-main", x: -1.5, z: 2.82, radius: 0.72 });
-
-          const palm = spawn("palm", 0.95, -2.35, 0.45, 2.58, 0.7);
-          if (palm) g.add(palm);
+        const customDock = buildCustomDock3D(island.archetype);
+        if (customDock) {
+          g.add(customDock);
+        } else {
+          const dp = getDockPlacement(island.archetype);
+          const dock = spawn("dock", dp.scale, dp.x, dp.y, dp.z, dp.rotY);
+          if (dock) g.add(dock);
         }
-        // Dual-Slot Coast Showcase (show 2nd distinct coastal landmark!) or extra palm
-        const secCoast = getSecondaryCustomAssetForBiome("coast");
-        if (secCoast) {
-          const secObj = buildCustomRecipeAsset3D(secCoast);
-          secObj.scale.setScalar(0.72);
-          const cos = SCENE_LAYOUT.dualSlots.coast;
-          secObj.position.set(cos.x, 0.45, cos.z);
-          secObj.rotation.y = -0.45;
-          g.add(secObj);
-          colWorld.register({ id: "coast-secondary", x: cos.x, z: cos.z, radius: cos.radius });
-        } else if (extra >= 1) {
-          const palm2 = spawn("palm", 0.85, 2.55, 0.45, 2.48, -0.6);
+
+        const palmKey = island.archetype === "winter-glacier" ? "treePine" : "palm";
+        const palm = spawn(palmKey, 0.95, sl.coastPalm.x, 0.45, sl.coastPalm.z, 0.7);
+        if (palm) g.add(palm);
+
+        if (!occupiedSlots["coast-2"] && extra >= 1) {
+          const palm2 = spawn(palmKey, 0.85, 2.55, 0.45, 2.48, -0.6);
           if (palm2) g.add(palm2);
         }
 
         if (lv >= 3) {
           const { group: lh, beamPivot, beamMat, nightLight } = buildLighthouse3D();
-          lh.position.set(1.96, 0.45, 2.72);
+          lh.position.set(sl.lighthouse.x, 0.45, sl.lighthouse.z);
           beamMat.opacity =
             effectiveSky === "aurora" ? 0.58 : effectiveSky === "sunset" ? 0.34 : 0.0;
           nightLight.intensity = effectiveSky === "aurora" ? 2.8 : 0;
           g.add(lh);
-          colWorld.register({ id: "lighthouse", x: 1.96, z: 2.72, radius: 0.42 });
+          colWorld.register({ id: "lighthouse", x: sl.lighthouse.x, z: sl.lighthouse.z, radius: 0.40 });
           dynamicRefs.current.lighthouseBeam = beamPivot;
           dynamicRefs.current.lighthouseBeamMat = beamMat;
 
-          const boat = spawn("boatSail", 1.15, 0, -0.22, 5.15, Math.PI / 2);
-          if (boat) {
-            const screen = buildSailboatCinemaScreen(getLatestPhoto("coast"));
-            boat.add(screen);
-            g.add(boat);
-            dynamicRefs.current.sailBoat = boat;
+          if (bp.surroundings !== "sky" && bp.surroundings !== "desert") {
+            const boat = spawn("boatSail", 1.15, 0, -0.22, 5.15, Math.PI / 2);
+            if (boat) {
+              const screen = buildSailboatCinemaScreen(getLatestPhoto("coast"));
+              boat.add(screen);
+              g.add(boat);
+              dynamicRefs.current.sailBoat = boat;
+            }
           }
         }
       }
     }
 
-    // ---- 6. WONDER (Clean NW Highland Hero + Floating Armillary Rings) ----
+    // ---- 6. WONDER (Floating Armillary Rings; Trips rendered individually in tripModelsGroup!) ----
     {
       const g = groups.wonder;
       clearGroup(g);
       const lv = island.biomes.wonder.level;
-      const clayId = getClayLandmarkForBiome("wonder");
-      const customRecipe = getCustomAssetForBiome("wonder");
-      triggerSpringIfChanged("wonder", `${island.year}-${lv}-${clayId}-${customRecipe?.kind || ""}-${hybridMode}-${modelsLoaded}`);
+      triggerSpringIfChanged("wonder", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
       dynamicRefs.current.armillaryRings = [];
       dynamicRefs.current.magicCarpet = null;
 
-      if (lv > 0) {
-        colWorld.register({ id: "wonder", x: -1.48, z: -1.48, radius: 0.68 });
-        if (lv === 1 && !customRecipe) {
-          const tent = spawn("tent", 0.56, -1.52, 0.96, -1.45, 0.45);
-          if (tent) g.add(tent);
-        } else {
-          const customGlb = getCustomModelUrlForBiome("wonder");
-          if (customRecipe || customGlb || clayId !== "none") {
-            const sp = spawnClayLandmark(
-              clayId === "none" ? "pyramid-egypt" : clayId,
-              -1.48,
-              0.96,
-              -1.48,
-              1.38,
-              customGlb,
-              customRecipe
-            );
-            if (sp) g.add(sp);
-          } else {
-            const obs = buildObservatory3D();
-            obs.position.set(-1.48, 0.96, -1.48);
-            g.add(obs);
-          }
-        }
-
-        if (lv >= 3) {
-          const { group: arm, rings } = buildArmillaryWonder();
-          arm.position.set(-1.48, 0.96, -1.48);
-          g.add(arm);
-          dynamicRefs.current.armillaryRings = rings;
-        }
+      if (lv > 0 && lv >= 3) {
+        const { group: arm, rings } = buildArmillaryWonder();
+        arm.position.set(sl.wonder.x, 0.96, sl.wonder.z);
+        g.add(arm);
+        dynamicRefs.current.armillaryRings = rings;
       }
     }
 
@@ -2919,6 +3821,28 @@ export default function GrowIsland3D({
             isNightOrSunset: effectiveSky === "aurora" || effectiveSky === "sunset",
           })
         );
+      }
+      // Rebuild cozy warm dusk/night street-lamp glow halos matching THIS island's street lamp coordinates!
+      const halosGroup = dynamicRefs.current.lampHalosGroup;
+      if (halosGroup) {
+        clearGroup(halosGroup);
+        if (island.diversity.hasStreetLamps) {
+          const haloGeo = new THREE.SphereGeometry(0.24, 12, 10);
+          bp.streetLamps.forEach((l) => {
+            const ly = getTerrainHeight(l.x, l.z, island.archetype);
+            const haloMat = new THREE.MeshBasicMaterial({
+              color: effectiveSky === "aurora" ? 0xffe58f : 0xffbe5c,
+              transparent: true,
+              opacity: effectiveSky === "aurora" ? 0.42 : 0.3,
+              depthWrite: false,
+            });
+            const orb = new THREE.Mesh(haloGeo, haloMat);
+            orb.position.set(l.x, ly + 0.56, l.z);
+            halosGroup.add(orb);
+          });
+          disableOutlineOnObject(halosGroup);
+        }
+        halosGroup.visible = effectiveSky === "sunset" || effectiveSky === "aurora";
       }
     }
 
@@ -2993,6 +3917,54 @@ export default function GrowIsland3D({
       endingGroup.add(eg);
       endingAnimRef.current = refs;
     }
+
+    // Keep painted contact shadows super subtle (0.18) as cozy ambient-occlusion cushion under soft cast shadows!
+    const addContactShadow = (grp: THREE.Group, x: number, y: number, z: number, r: number) => {
+      const sh = createContactShadowDisc(r, r * 0.85, 0.18);
+      sh.position.set(x, y + 0.012, z);
+      grp.add(sh);
+    };
+    if (island.biomes.heritage.level > 0) addContactShadow(groups.heritage, sl.heritage.x, 0.45, sl.heritage.z, 0.78);
+    if (island.biomes.city.level > 0) {
+      addContactShadow(groups.city, sl.cityMain.x, 0.45, sl.cityMain.z, 0.72);
+      if (island.biomes.city.level >= 3) addContactShadow(groups.city, sl.citySkyA.x, 0.45, sl.citySkyA.z, 0.48);
+    }
+    if (island.biomes.forest.level >= 2) {
+      addContactShadow(groups.forest, sl.mushroom.x, 0.45, sl.mushroom.z, 0.54);
+      if (island.biomes.forest.level >= 3) addContactShadow(groups.forest, sl.vinyl.x, 0.45, sl.vinyl.z, 0.52);
+    }
+    if (island.biomes.coast.level >= 2) {
+      addContactShadow(groups.coast, sl.coastMain.x, 0.45, sl.coastMain.z, 0.72);
+      if (island.biomes.coast.level >= 3) addContactShadow(groups.coast, sl.lighthouse.x, 0.45, sl.lighthouse.z, 0.46);
+    }
+    if (island.biomes.wonder.level > 0) addContactShadow(groups.wonder, sl.wonder.x, 0.96, sl.wonder.z, 0.68);
+
+    // Enable gentle shadow casting & receiving across all sculpted landmarks + apply silky Ghibli-EYEZMAZE cel shading!
+    const enableCozyShadows = (root: THREE.Object3D) => {
+      root.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+          if (mat && !mat.transparent) {
+            m.castShadow = true;
+            m.receiveShadow = true;
+          }
+        }
+      });
+    };
+    BIOME_ORDER.forEach((b) => {
+      enableCozyShadows(groups[b]);
+      applyEyezmazeToonStyle(groups[b], 0.0034);
+    });
+    if (tripModelsGroup) {
+      enableCozyShadows(tripModelsGroup);
+      applyEyezmazeToonStyle(tripModelsGroup, 0.0034);
+    }
+    enableCozyShadows(synergyGroup);
+    applyEyezmazeToonStyle(synergyGroup, 0.003);
+    if (decorGroupRef.current) applyEyezmazeToonStyle(decorGroupRef.current, 0.0024);
+    applyEyezmazeToonStyle(comboGroup, 0.003);
+    applyEyezmazeToonStyle(endingGroup, 0.0032);
   }, [island, activeCombo, activeEnding, modelsLoaded, hybridMode, effectiveSky]);
 
   const bgGradient =
@@ -3000,6 +3972,10 @@ export default function GrowIsland3D({
       ? "linear-gradient(180deg, #0b1938 0%, #16325e 52%, #133b63 100%)"
       : effectiveSky === "sunset"
       ? "linear-gradient(180deg, #f99652 0%, #f59ea0 38%, #59b6e6 74%, #2686c4 100%)"
+      : island.archetype === "floating-cloud"
+      ? "linear-gradient(180deg, #0694f2 0%, #3ec7ff 48%, #a6e8ff 100%)"
+      : island.archetype === "desert-oasis"
+      ? "linear-gradient(180deg, #27b9f5 0%, #86e0ff 42%, #f5d27a 72%, #d99b4e 100%)"
       : "linear-gradient(180deg, #32d2d8 0%, #5ee0e4 30%, #2478d6 60%, #1b5fb8 100%)";
 
   return (
@@ -3064,18 +4040,18 @@ export default function GrowIsland3D({
         }}
       />
 
-      {/* Whisper-Light Frosted Pill Above Dock (ZERO scene obstruction, ZERO cursor-chasing black box!) */}
+      {/* Whisper-Light EYEZMAZE Cream-Ink Hover Label Above Dock */}
       <div
-        className={`fixed bottom-[74px] left-1/2 -translate-x-1/2 z-30 pointer-events-none transition-all duration-200 ${
+        className={`fixed bottom-[76px] left-1/2 -translate-x-1/2 z-30 pointer-events-none transition-all duration-200 ${
           hoverTip ? "opacity-100 translate-y-0" : "opacity-0 translate-y-1.5"
         }`}
       >
         {hoverTip && (
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/85 backdrop-blur-xl border border-white/90 text-slate-800 shadow-[0_8px_28px_rgba(15,23,42,0.16)] whitespace-nowrap">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_3px_0_#2b1f16] whitespace-nowrap">
             <span className="text-sm leading-none">{hoverTip.icon}</span>
-            <span className="text-xs font-bold tracking-tight">{hoverTip.title}</span>
-            <span className="text-slate-300 text-xs">·</span>
-            <span className="text-[11px] text-slate-500 font-medium">{hoverTip.subtitle}</span>
+            <span className="text-xs font-extrabold tracking-tight">{hoverTip.title}</span>
+            <span className="text-[#c5b6a0] text-xs">·</span>
+            <span className="text-[11px] text-[#6d5947] font-semibold">{hoverTip.subtitle}</span>
           </div>
         )}
       </div>

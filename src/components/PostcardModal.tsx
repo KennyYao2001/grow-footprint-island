@@ -67,6 +67,33 @@ export default function PostcardModal({
         dw,
         dh
       );
+
+      // Minimalist Photography Watermark (@啃泥) centered cleanly at bottom of postcard frame
+      ctx.save();
+      const wmY = padY + photoH - 26;
+      const wmX = padX + photoW / 2;
+      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+      ctx.beginPath();
+      ctx.roundRect(wmX - 96, wmY - 24, 192, 34, 17);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.font =
+        '400 20px "PingFang SC", "SF Pro Display", "Hiragino Sans GB", "Noto Sans SC", sans-serif';
+      ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.textAlign = "center";
+      ctx.fillText("@ 啃 泥", wmX, wmY);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(wmX - 78, wmY - 7);
+      ctx.lineTo(wmX - 54, wmY - 7);
+      ctx.moveTo(wmX + 54, wmY - 7);
+      ctx.lineTo(wmX + 78, wmY - 7);
+      ctx.stroke();
+      ctx.restore();
+
       ctx.restore();
 
       // Bottom postcard typography & passport stamp strip
@@ -149,12 +176,26 @@ export default function PostcardModal({
 
         {/* Crisp Postcard Frame */}
         <div className="rounded-2xl border-2 border-stone-200/90 bg-white p-3 shadow-inner space-y-3">
-          <div className="rounded-xl overflow-hidden aspect-[16/10] bg-sky-500/20">
+          <div className="relative rounded-xl overflow-hidden aspect-[16/10] bg-sky-500/20">
             <img
               src={snapshotDataUrl}
               alt={`${island.year} GROW Island Postcard`}
               className="w-full h-full object-cover"
             />
+            <div
+              className="pointer-events-none select-none absolute bottom-2.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-2.5 py-[2px] rounded-full bg-black/32 backdrop-blur-md border border-white/20 text-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.25)]"
+              style={{
+                fontFamily:
+                  '"PingFang SC", "SF Pro Display", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',
+              }}
+            >
+              <span className="w-2 h-[0.75px] bg-white/55 rounded-full" />
+              <span className="inline-flex items-baseline text-[11px] font-normal tracking-[0.2em] pl-[0.2em] whitespace-nowrap">
+                <span className="text-[10px] font-light opacity-85 tracking-normal mr-[1px]">@</span>
+                <span>啃泥</span>
+              </span>
+              <span className="w-2 h-[0.75px] bg-white/55 rounded-full" />
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5">

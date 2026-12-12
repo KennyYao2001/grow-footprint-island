@@ -1,5 +1,22 @@
+# Dependencies
 node_modules/
+
+# Next.js build outputs & isolated static export caches
 .next/
+.next-public/
+out/
+.static-build-stash/
+tsconfig.tsbuildinfo
+
+# Local secrets & API keys (NEVER commit)
+.env
+.env.local
+.env.*.local
+
+# Ephemeral local Antigravity co-sculptor drafts
+data/antigravity-draft.json
+
+# OS & logs & heavy local backups
 .DS_Store
 *.log
 backups/

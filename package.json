@@ -5,9 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:public": "node scripts/build-static-public.mjs",
+    "optimize:uploads": "node scripts/optimize-uploads.mjs",
     "start": "next start",
     "lint": "next lint",
-    "test:collisions": "node scripts/audit-collisions.mjs"
+    "test:collisions": "node scripts/audit-collisions.mjs",
+    "test:invariants": "node scripts/verify-invariants.mjs",
+    "verify": "npm run test:collisions && npm run test:invariants && npx tsc --noEmit"
   },
   "dependencies": {
     "@types/three": "^0.187.0",

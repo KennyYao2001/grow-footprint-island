@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import fs from "fs/promises";
+import path from "path";
 import { readTrips, writeTrips } from "@/lib/storage";
 import { FootprintTrip } from "@/types/footprint";
+
+const IS_PUBLIC_MODE = process.env.NEXT_PUBLIC_PUBLIC_MODE === "true";
 
 export async function GET() {
   try {
     const trips = await readTrips();
-    return NextResponse.json({ trips });
+    return NextResponse.json(
+      { trips },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (err) {
     console.error("GET /api/trips error:", err);
     return NextResponse.json({ error: "Failed to read trips" }, { status: 500 });
@@ -13,6 +20,9 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (IS_PUBLIC_MODE) {
+    return NextResponse.json({ error: "Public showcase mode is read-only" }, { status: 403 });
+  }
   try {
     const body = (await req.json()) as Partial<FootprintTrip>;
     if (!body.title || !body.biome || !body.photos || body.photos.length === 0) {
@@ -50,7 +60,33 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export async function PATCH(req: NextRequest) {
+  if (IS_PUBLIC_MODE) {
+    return NextResponse.json({ error: "Public showcase mode is read-only" }, { status: 403 });
+  }
+  try {
+    const body = (await req.json()) as { id?: string; pin?: boolean };
+    if (!body.id) {
+      return NextResponse.json({ error: "Missing id" }, { status: 400 });
+    }
+    const trips = await readTrips();
+    const updated = trips.map((t) =>
+      t.id === body.id
+        ? { ...t, pinnedAt: body.pin === false ? undefined : Date.now() }
+        : t
+    );
+    await writeTrips(updated);
+    return NextResponse.json({ trips: updated }, { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    console.error("PATCH /api/trips error:", err);
+    return NextResponse.json({ error: "Failed to update trip" }, { status: 500 });
+  }
+}
+
 export async function DELETE(req: NextRequest) {
+  if (IS_PUBLIC_MODE) {
+    return NextResponse.json({ error: "Public showcase mode is read-only" }, { status: 403 });
+  }
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
@@ -58,9 +94,30 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Missing id" }, { status: 400 });
     }
     const trips = await readTrips();
+    const doomed = trips.find((t) => t.id === id);
     const updated = trips.filter((t) => t.id !== id);
     await writeTrips(updated);
-    return NextResponse.json({ trips: updated });
+
+    // Clean up any local `/uploads/...` photo files that are no longer referenced by remaining trips
+    if (doomed?.photos?.length) {
+      const stillUsed = new Set<string>();
+      for (const t of updated) {
+        for (const p of t.photos || []) {
+          if (p.url?.startsWith("/uploads/")) stillUsed.add(path.basename(p.url));
+        }
+      }
+      const uploadsDir = path.join(process.cwd(), "public", "uploads");
+      for (const p of doomed.photos) {
+        if (p.url?.startsWith("/uploads/")) {
+          const fname = path.basename(p.url);
+          if (!stillUsed.has(fname)) {
+            await fs.unlink(path.join(uploadsDir, fname)).catch(() => {});
+          }
+        }
+      }
+    }
+
+    return NextResponse.json({ trips: updated }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("DELETE /api/trips error:", err);
     return NextResponse.json({ error: "Failed to delete trip" }, { status: 500 });

@@ -3,7 +3,7 @@
     "id": "seed-2024-zermatt",
     "title": "马特洪峰日照金山",
     "location": "瑞士 · 采尔马特",
-    "date": "2024.02",
+    "date": "Demo 1 · 02",
     "lat": 46.0207,
     "lng": 7.7491,
     "biome": "mountain",
@@ -28,7 +28,7 @@
     "id": "seed-2024-santorini",
     "title": "爱琴海蓝白日落",
     "location": "希腊 · 圣托里尼",
-    "date": "2024.06",
+    "date": "Demo 1 · 06",
     "lat": 36.3932,
     "lng": 25.4615,
     "biome": "coast",
@@ -48,7 +48,7 @@
     "id": "seed-2024-banff",
     "title": "梦莲湖畔冷杉林",
     "location": "加拿大 · 班夫",
-    "date": "2024.08",
+    "date": "Demo 1 · 08",
     "lat": 51.3217,
     "lng": -116.186,
     "biome": "forest",
@@ -68,7 +68,7 @@
     "id": "seed-2024-kyoto",
     "title": "伏见稻荷清晨薄雾",
     "location": "日本 · 京都",
-    "date": "2024.11",
+    "date": "Demo 1 · 11",
     "lat": 35.0116,
     "lng": 135.7681,
     "biome": "heritage",
@@ -88,7 +88,7 @@
     "id": "seed-2024-iceland",
     "title": "冰河湖极光之夜",
     "location": "冰岛 · 雷克雅未克",
-    "date": "2024.12",
+    "date": "Demo 1 · 12",
     "lat": 64.1466,
     "lng": -21.9426,
     "biome": "wonder",
@@ -108,7 +108,7 @@
     "id": "seed-2025-tokyo",
     "title": "涩谷霓虹雨夜",
     "location": "日本 · 东京",
-    "date": "2025.01",
+    "date": "Demo 2 · 01",
     "lat": 35.6762,
     "lng": 139.6503,
     "biome": "city",
@@ -128,7 +128,7 @@
     "id": "seed-2025-egypt",
     "title": "吉萨金字塔落日",
     "location": "埃及 · 开罗",
-    "date": "2025.03",
+    "date": "Demo 2 · 03",
     "lat": 29.9792,
     "lng": 31.1342,
     "biome": "wonder",
@@ -148,7 +148,7 @@
     "id": "seed-2025-china",
     "title": "姑苏园林雨后飞檐",
     "location": "中国 · 苏州",
-    "date": "2025.05",
+    "date": "Demo 2 · 05",
     "lat": 31.2989,
     "lng": 120.5853,
     "biome": "heritage",
@@ -168,7 +168,7 @@
     "id": "seed-2025-paris",
     "title": "塞纳河左岸黄昏",
     "location": "法国 · 巴黎",
-    "date": "2025.07",
+    "date": "Demo 2 · 07",
     "lat": 48.8566,
     "lng": 2.3522,
     "biome": "coast",
@@ -193,7 +193,7 @@
     "id": "seed-2025-alps",
     "title": "阿尔卑斯夏日冰川",
     "location": "瑞士 · 少女峰",
-    "date": "2025.09",
+    "date": "Demo 2 · 09",
     "lat": 46.5475,
     "lng": 7.9851,
     "biome": "mountain",
@@ -213,7 +213,7 @@
     "id": "seed-2025-hokkaido",
     "title": "富良野秋日林间湖",
     "location": "日本 · 北海道",
-    "date": "2025.11",
+    "date": "Demo 2 · 11",
     "lat": 43.3421,
     "lng": 142.3832,
     "biome": "forest",
@@ -228,5 +228,1212 @@
       }
     ],
     "createdAt": 1762500000000
+  },
+  {
+    "id": "trip-1796889677194-9yh7",
+    "title": "蒙特利尔教堂",
+    "location": "蒙特利尔教堂",
+    "date": "2026.11",
+    "biome": "heritage",
+    "regionStyle": "east-asia",
+    "landmarkSprite": "pavilion-china",
+    "customAsset": {
+      "kind": "castle-europe",
+      "label": "童话尖顶古堡 · 蒙特利尔教堂",
+      "primaryColor": "#b7987f",
+      "secondaryColor": "#d3b6b1",
+      "accentColor": "#8a6b4e",
+      "reason": "识别到欧式古堡与历史名城"
+    },
+    "trait": "culture",
+    "note": "",
+    "photos": [
+      {
+        "id": "ph-1796889652989-ghyb",
+        "url": "/uploads/trip-1796889677074-o50gfo.jpg",
+        "exif": "ILCE-7M3 · 28mm · f/3.2"
+      }
+    ],
+    "createdAt": 1796889677194
+  },
+  {
+    "id": "trip-1796891883278-y4hm",
+    "title": "美国总统山",
+    "location": "美国 · 南达科他州",
+    "date": "2026.11",
+    "biome": "mountain",
+    "customAsset": {
+      "kind": "arch-canyon",
+      "label": "美国总统山微缩岩雕",
+      "primaryColor": "#a89886",
+      "secondaryColor": "#dfd5c5",
+      "accentColor": "#1c9c43",
+      "reason": "「美国总统山」融合了壮阔山岩地貌与世界级人文雕刻，AI 推荐落位「🏔️ 雪峰高地」升级山岳景观，并点亮「🏛️ 人文古韵」风貌标签！",
+      "aiParts": [
+        {
+          "id": "base-cliff",
+          "shape": "cylinder",
+          "pos": [
+            0,
+            0.24,
+            -0.05
+          ],
+          "args": [
+            0.72,
+            0.88,
+            0.48,
+            8
+          ],
+          "color": "#8a7a69",
+          "role": "base"
+        },
+        {
+          "id": "main-mountain",
+          "shape": "rock",
+          "pos": [
+            0,
+            0.72,
+            -0.14
+          ],
+          "args": [
+            0.68
+          ],
+          "color": "#a89886",
+          "scale": [
+            1.28,
+            1.05,
+            0.72
+          ],
+          "role": "main"
+        },
+        {
+          "id": "left-ridge",
+          "shape": "cone",
+          "pos": [
+            -0.56,
+            0.62,
+            -0.12
+          ],
+          "args": [
+            0.38,
+            0.76,
+            7
+          ],
+          "color": "#8a7a69",
+          "role": "main"
+        },
+        {
+          "id": "right-ridge",
+          "shape": "cone",
+          "pos": [
+            0.56,
+            0.58,
+            -0.1
+          ],
+          "args": [
+            0.36,
+            0.68,
+            7
+          ],
+          "color": "#8a7a69",
+          "role": "main"
+        },
+        {
+          "id": "summit-crest",
+          "shape": "rock",
+          "pos": [
+            0.02,
+            1.18,
+            -0.16
+          ],
+          "args": [
+            0.34
+          ],
+          "color": "#a89886",
+          "scale": [
+            1.35,
+            0.62,
+            0.68
+          ],
+          "role": "main"
+        },
+        {
+          "id": "pres-bust-0",
+          "shape": "cylinder",
+          "pos": [
+            -0.36,
+            0.72,
+            0.25
+          ],
+          "args": [
+            0.07875,
+            0.10500000000000001,
+            0.12,
+            8
+          ],
+          "color": "#cbc0ae",
+          "role": "accent"
+        },
+        {
+          "id": "pres-head-0",
+          "shape": "sphere",
+          "pos": [
+            -0.36,
+            0.86,
+            0.28
+          ],
+          "args": [
+            0.11025
+          ],
+          "color": "#dfd5c5",
+          "scale": [
+            0.88,
+            1.16,
+            0.82
+          ],
+          "rot": [
+            0,
+            0.08,
+            0
+          ],
+          "role": "accent"
+        },
+        {
+          "id": "pres-hair-0",
+          "shape": "sphere",
+          "pos": [
+            -0.36,
+            0.93875,
+            0.27
+          ],
+          "args": [
+            0.1029
+          ],
+          "color": "#cbc0ae",
+          "scale": [
+            1.05,
+            0.52,
+            0.92
+          ],
+          "role": "roof"
+        },
+        {
+          "id": "pres-nose-0",
+          "shape": "box",
+          "pos": [
+            -0.36,
+            0.855,
+            0.3619
+          ],
+          "args": [
+            0.028,
+            0.06,
+            0.035
+          ],
+          "color": "#dfd5c5",
+          "role": "accent"
+        },
+        {
+          "id": "pres-bust-1",
+          "shape": "cylinder",
+          "pos": [
+            -0.12,
+            0.6799999999999999,
+            0.28
+          ],
+          "args": [
+            0.075,
+            0.1,
+            0.12,
+            8
+          ],
+          "color": "#cbc0ae",
+          "role": "accent"
+        },
+        {
+          "id": "pres-head-1",
+          "shape": "sphere",
+          "pos": [
+            -0.12,
+            0.82,
+            0.31
+          ],
+          "args": [
+            0.105
+          ],
+          "color": "#dfd5c5",
+          "scale": [
+            0.88,
+            1.16,
+            0.82
+          ],
+          "rot": [
+            0,
+            0.03,
+            0
+          ],
+          "role": "accent"
+        },
+        {
+          "id": "pres-hair-1",
+          "shape": "sphere",
+          "pos": [
+            -0.12,
+            0.8949999999999999,
+            0.3
+          ],
+          "args": [
+            0.098
+          ],
+          "color": "#cbc0ae",
+          "scale": [
+            1.05,
+            0.52,
+            0.92
+          ],
+          "role": "roof"
+        },
+        {
+          "id": "pres-nose-1",
+          "shape": "box",
+          "pos": [
+            -0.12,
+            0.815,
+            0.388
+          ],
+          "args": [
+            0.028,
+            0.06,
+            0.035
+          ],
+          "color": "#dfd5c5",
+          "role": "accent"
+        },
+        {
+          "id": "pres-bust-2",
+          "shape": "cylinder",
+          "pos": [
+            0.12,
+            0.62,
+            0.27
+          ],
+          "args": [
+            0.0735,
+            0.098,
+            0.12,
+            8
+          ],
+          "color": "#cbc0ae",
+          "role": "accent"
+        },
+        {
+          "id": "pres-head-2",
+          "shape": "sphere",
+          "pos": [
+            0.12,
+            0.76,
+            0.3
+          ],
+          "args": [
+            0.10289999999999999
+          ],
+          "color": "#dfd5c5",
+          "scale": [
+            0.88,
+            1.16,
+            0.82
+          ],
+          "rot": [
+            0,
+            -0.03,
+            0
+          ],
+          "role": "accent"
+        },
+        {
+          "id": "pres-hair-2",
+          "shape": "sphere",
+          "pos": [
+            0.12,
+            0.8335,
+            0.29
+          ],
+          "args": [
+            0.09604
+          ],
+          "color": "#cbc0ae",
+          "scale": [
+            1.05,
+            0.52,
+            0.92
+          ],
+          "role": "roof"
+        },
+        {
+          "id": "pres-nose-2",
+          "shape": "box",
+          "pos": [
+            0.12,
+            0.755,
+            0.37644
+          ],
+          "args": [
+            0.028,
+            0.06,
+            0.035
+          ],
+          "color": "#dfd5c5",
+          "role": "accent"
+        },
+        {
+          "id": "pres-bust-3",
+          "shape": "cylinder",
+          "pos": [
+            0.36,
+            0.64,
+            0.25
+          ],
+          "args": [
+            0.0765,
+            0.10200000000000001,
+            0.12,
+            8
+          ],
+          "color": "#cbc0ae",
+          "role": "accent"
+        },
+        {
+          "id": "pres-head-3",
+          "shape": "sphere",
+          "pos": [
+            0.36,
+            0.78,
+            0.28
+          ],
+          "args": [
+            0.1071
+          ],
+          "color": "#dfd5c5",
+          "scale": [
+            0.88,
+            1.16,
+            0.82
+          ],
+          "rot": [
+            0,
+            -0.08,
+            0
+          ],
+          "role": "accent"
+        },
+        {
+          "id": "pres-hair-3",
+          "shape": "sphere",
+          "pos": [
+            0.36,
+            0.8565,
+            0.27
+          ],
+          "args": [
+            0.09996000000000001
+          ],
+          "color": "#cbc0ae",
+          "scale": [
+            1.05,
+            0.52,
+            0.92
+          ],
+          "role": "roof"
+        },
+        {
+          "id": "pres-nose-3",
+          "shape": "box",
+          "pos": [
+            0.36,
+            0.775,
+            0.35956000000000005
+          ],
+          "args": [
+            0.028,
+            0.06,
+            0.035
+          ],
+          "color": "#dfd5c5",
+          "role": "accent"
+        },
+        {
+          "id": "view-deck",
+          "shape": "box",
+          "pos": [
+            0,
+            0.14,
+            0.44
+          ],
+          "args": [
+            0.76,
+            0.08,
+            0.26
+          ],
+          "color": "#cbb694",
+          "role": "base"
+        },
+        {
+          "id": "flag-pole",
+          "shape": "cylinder",
+          "pos": [
+            0.34,
+            0.32,
+            0.48
+          ],
+          "args": [
+            0.014,
+            0.016,
+            0.32,
+            8
+          ],
+          "color": "#475569",
+          "role": "flag"
+        },
+        {
+          "id": "flag-cloth",
+          "shape": "box",
+          "pos": [
+            0.42,
+            0.44,
+            0.48
+          ],
+          "args": [
+            0.15,
+            0.09,
+            0.018
+          ],
+          "color": "#6e579a",
+          "role": "flag"
+        },
+        {
+          "id": "pine-l1",
+          "shape": "cone",
+          "pos": [
+            -0.56,
+            0.36,
+            0.34
+          ],
+          "args": [
+            0.16,
+            0.42,
+            8
+          ],
+          "color": "#1c9c43",
+          "role": "foliage"
+        },
+        {
+          "id": "pine-l2",
+          "shape": "cone",
+          "pos": [
+            -0.42,
+            0.32,
+            0.44
+          ],
+          "args": [
+            0.13,
+            0.34,
+            8
+          ],
+          "color": "#15803d",
+          "role": "foliage"
+        },
+        {
+          "id": "pine-r1",
+          "shape": "cone",
+          "pos": [
+            0.54,
+            0.34,
+            0.35
+          ],
+          "args": [
+            0.15,
+            0.4,
+            8
+          ],
+          "color": "#1c9c43",
+          "role": "foliage"
+        }
+      ],
+      "aiSummary": "已为你雕刻了「美国总统山」专属 3D 微缩模型：分层花岗岩山体上浮雕了 4 座浅石色总统头像，山脚配了观景平台、小红旗与松树林。你可以直接对我说「加点积雪」「岩石深一点」或「换到奇观区」来继续微调！"
+    },
+    "trait": "culture",
+    "note": "",
+    "photos": [
+      {
+        "id": "ph-1796891879756-x3kk",
+        "url": "/uploads/trip-1796891883202-qsj9fq.jpg",
+        "exif": "ILCE-7M3 · 67mm · f/4"
+      }
+    ],
+    "createdAt": 1796891883278
+  },
+  {
+    "id": "trip-1796894867731-nqra",
+    "title": "恶地国家公园",
+    "location": "美国 · 南达科他州",
+    "date": "2026.07",
+    "biome": "mountain",
+    "customAsset": {
+      "kind": "arch-canyon",
+      "label": "恶地喀斯特峰林奇观",
+      "primaryColor": "#d6cfc0",
+      "secondaryColor": "#2ea84e",
+      "accentColor": "#2dd4bf",
+      "reason": "「恶地喀斯特峰林奇观」融合陡峭溶蚀峰丛、石灰岩溶洞与碧玉天坑水潭，按物理环境落位「⛰️ 山川地貌」，按地质探险体验点亮「✨ 奇境探索」风貌标签！",
+      "aiParts": [
+        {
+          "id": "karst-base-rock",
+          "shape": "cylinder",
+          "pos": [
+            0,
+            0.11,
+            0
+          ],
+          "args": [
+            0.86,
+            0.94,
+            0.22,
+            12
+          ],
+          "color": "#b5ad9e",
+          "role": "base"
+        },
+        {
+          "id": "karst-base-moss",
+          "shape": "cylinder",
+          "pos": [
+            0,
+            0.24,
+            0
+          ],
+          "args": [
+            0.82,
+            0.85,
+            0.06,
+            12
+          ],
+          "color": "#58b847",
+          "role": "base"
+        },
+        {
+          "id": "karst-tower-main",
+          "shape": "cylinder",
+          "pos": [
+            -0.08,
+            0.78,
+            -0.18
+          ],
+          "args": [
+            0.15,
+            0.28,
+            1.06,
+            8
+          ],
+          "color": "#d8d1c2",
+          "role": "main"
+        },
+        {
+          "id": "karst-tower-main-top",
+          "shape": "dome",
+          "pos": [
+            -0.08,
+            1.3,
+            -0.18
+          ],
+          "args": [
+            0.155,
+            1.15
+          ],
+          "color": "#2ea84e",
+          "role": "foliage"
+        },
+        {
+          "id": "karst-flute-1",
+          "shape": "capsule",
+          "pos": [
+            -0.21,
+            0.68,
+            -0.06
+          ],
+          "args": [
+            0.085,
+            0.62
+          ],
+          "color": "#c9c1b2",
+          "role": "main"
+        },
+        {
+          "id": "karst-flute-1-moss",
+          "shape": "sphere",
+          "pos": [
+            -0.21,
+            1.04,
+            -0.06
+          ],
+          "args": [
+            0.095
+          ],
+          "scale": [
+            1.1,
+            0.72,
+            1.05
+          ],
+          "color": "#4ac95d",
+          "role": "foliage"
+        },
+        {
+          "id": "karst-tower-left",
+          "shape": "cylinder",
+          "pos": [
+            -0.48,
+            0.66,
+            -0.04
+          ],
+          "args": [
+            0.12,
+            0.22,
+            0.82,
+            7
+          ],
+          "color": "#cec7b8",
+          "role": "main"
+        },
+        {
+          "id": "karst-tower-left-cap",
+          "shape": "dome",
+          "pos": [
+            -0.48,
+            1.06,
+            -0.04
+          ],
+          "args": [
+            0.125,
+            1.2
+          ],
+          "color": "#229944",
+          "role": "foliage"
+        },
+        {
+          "id": "karst-needle-back-l",
+          "shape": "cylinder",
+          "pos": [
+            -0.34,
+            0.6,
+            -0.38
+          ],
+          "args": [
+            0.09,
+            0.17,
+            0.72,
+            7
+          ],
+          "color": "#e2dcd0",
+          "role": "main"
+        },
+        {
+          "id": "karst-needle-back-l-cap",
+          "shape": "sphere",
+          "pos": [
+            -0.34,
+            0.98,
+            -0.38
+          ],
+          "args": [
+            0.095
+          ],
+          "scale": [
+            1,
+            0.85,
+            1
+          ],
+          "color": "#4ac95d",
+          "role": "foliage"
+        },
+        {
+          "id": "karst-tower-right",
+          "shape": "cylinder",
+          "pos": [
+            0.36,
+            0.7,
+            -0.22
+          ],
+          "args": [
+            0.13,
+            0.24,
+            0.92,
+            8
+          ],
+          "color": "#d4cdbe",
+          "role": "main"
+        },
+        {
+          "id": "karst-tower-right-cap",
+          "shape": "dome",
+          "pos": [
+            0.36,
+            1.15,
+            -0.22
+          ],
+          "args": [
+            0.135,
+            1.15
+          ],
+          "color": "#2ea84e",
+          "role": "foliage"
+        },
+        {
+          "id": "karst-pillar-far-r",
+          "shape": "capsule",
+          "pos": [
+            0.56,
+            0.56,
+            -0.02
+          ],
+          "args": [
+            0.1,
+            0.5
+          ],
+          "color": "#c4bcb0",
+          "role": "main"
+        },
+        {
+          "id": "karst-pillar-far-r-cap",
+          "shape": "sphere",
+          "pos": [
+            0.56,
+            0.88,
+            -0.02
+          ],
+          "args": [
+            0.11
+          ],
+          "scale": [
+            1.1,
+            0.75,
+            1.1
+          ],
+          "color": "#3ec45e",
+          "role": "foliage"
+        },
+        {
+          "id": "karst-spire-mid",
+          "shape": "cone",
+          "pos": [
+            0.14,
+            0.74,
+            -0.34
+          ],
+          "args": [
+            0.14,
+            0.88,
+            6
+          ],
+          "color": "#dfd8ca",
+          "role": "main"
+        },
+        {
+          "id": "karst-ridge-boulder",
+          "shape": "rock",
+          "pos": [
+            -0.38,
+            0.36,
+            0.16
+          ],
+          "args": [
+            0.17
+          ],
+          "scale": [
+            1.1,
+            0.85,
+            0.9
+          ],
+          "color": "#bfb7a8",
+          "role": "main"
+        },
+        {
+          "id": "karst-cave-arch",
+          "shape": "arch",
+          "pos": [
+            0.22,
+            0.32,
+            0.14
+          ],
+          "args": [
+            0.22,
+            0.085,
+            3.14159
+          ],
+          "rot": [
+            0,
+            -0.32,
+            0
+          ],
+          "color": "#cbc3b4",
+          "role": "accent"
+        },
+        {
+          "id": "karst-cave-dark",
+          "shape": "cylinder",
+          "pos": [
+            0.2,
+            0.36,
+            0.08
+          ],
+          "args": [
+            0.14,
+            0.16,
+            0.22,
+            10
+          ],
+          "color": "#1e293b",
+          "role": "accent"
+        },
+        {
+          "id": "karst-cave-moss",
+          "shape": "sphere",
+          "pos": [
+            0.22,
+            0.58,
+            0.14
+          ],
+          "args": [
+            0.12
+          ],
+          "scale": [
+            1.4,
+            0.55,
+            1
+          ],
+          "color": "#2ea84e",
+          "role": "foliage"
+        },
+        {
+          "id": "karst-pool-water",
+          "shape": "cylinder",
+          "pos": [
+            0.28,
+            0.265,
+            0.32
+          ],
+          "args": [
+            0.24,
+            0.24,
+            0.04,
+            16
+          ],
+          "scale": [
+            1.18,
+            1,
+            0.88
+          ],
+          "color": "#2dd4bf",
+          "role": "water"
+        },
+        {
+          "id": "karst-pool-rim",
+          "shape": "ring",
+          "pos": [
+            0.28,
+            0.288,
+            0.32
+          ],
+          "args": [
+            0.22,
+            0.29
+          ],
+          "scale": [
+            1.18,
+            1,
+            0.88
+          ],
+          "color": "#d8d1c2",
+          "role": "base"
+        },
+        {
+          "id": "karst-stalactite-1",
+          "shape": "cone",
+          "pos": [
+            0.16,
+            0.45,
+            0.18
+          ],
+          "args": [
+            0.025,
+            0.1,
+            6
+          ],
+          "rot": [
+            3.14159,
+            0,
+            0
+          ],
+          "color": "#ebe5d8",
+          "role": "accent"
+        },
+        {
+          "id": "karst-stalactite-2",
+          "shape": "cone",
+          "pos": [
+            0.26,
+            0.46,
+            0.16
+          ],
+          "args": [
+            0.022,
+            0.09,
+            6
+          ],
+          "rot": [
+            3.14159,
+            0,
+            0
+          ],
+          "color": "#ebe5d8",
+          "role": "accent"
+        },
+        {
+          "id": "boardwalk-deck",
+          "shape": "box",
+          "pos": [
+            -0.26,
+            0.3,
+            0.44
+          ],
+          "args": [
+            0.46,
+            0.055,
+            0.24
+          ],
+          "rot": [
+            0,
+            0.18,
+            0
+          ],
+          "color": "#a66c3b",
+          "role": "base"
+        },
+        {
+          "id": "boardwalk-post-l",
+          "shape": "cylinder",
+          "pos": [
+            -0.46,
+            0.4,
+            0.56
+          ],
+          "args": [
+            0.02,
+            0.022,
+            0.18,
+            6
+          ],
+          "color": "#7c4a21",
+          "role": "accent"
+        },
+        {
+          "id": "boardwalk-post-r",
+          "shape": "cylinder",
+          "pos": [
+            -0.06,
+            0.4,
+            0.49
+          ],
+          "args": [
+            0.02,
+            0.022,
+            0.18,
+            6
+          ],
+          "color": "#7c4a21",
+          "role": "accent"
+        },
+        {
+          "id": "boardwalk-rail",
+          "shape": "box",
+          "pos": [
+            -0.26,
+            0.47,
+            0.525
+          ],
+          "args": [
+            0.44,
+            0.03,
+            0.03
+          ],
+          "rot": [
+            0,
+            0.18,
+            0
+          ],
+          "color": "#8c5628",
+          "role": "accent"
+        },
+        {
+          "id": "nps-sign-post",
+          "shape": "cylinder",
+          "pos": [
+            -0.52,
+            0.42,
+            0.34
+          ],
+          "args": [
+            0.018,
+            0.02,
+            0.24,
+            6
+          ],
+          "color": "#5c3416",
+          "role": "accent"
+        },
+        {
+          "id": "nps-sign-board",
+          "shape": "box",
+          "pos": [
+            -0.52,
+            0.52,
+            0.34
+          ],
+          "args": [
+            0.16,
+            0.1,
+            0.028
+          ],
+          "rot": [
+            0,
+            0.35,
+            0
+          ],
+          "color": "#5c3416",
+          "role": "accent"
+        },
+        {
+          "id": "nps-sign-plaque",
+          "shape": "box",
+          "pos": [
+            -0.514,
+            0.52,
+            0.355
+          ],
+          "args": [
+            0.11,
+            0.055,
+            0.012
+          ],
+          "rot": [
+            0,
+            0.35,
+            0
+          ],
+          "color": "#f6c95e",
+          "role": "accent"
+        },
+        {
+          "id": "overlook-lantern",
+          "shape": "sphere",
+          "pos": [
+            -0.06,
+            0.52,
+            0.49
+          ],
+          "args": [
+            0.04
+          ],
+          "color": "#fef08a",
+          "emissive": "#f59e0b",
+          "role": "light"
+        },
+        {
+          "id": "cliff-shrub-1",
+          "shape": "sphere",
+          "pos": [
+            -0.04,
+            0.42,
+            0.06
+          ],
+          "args": [
+            0.095
+          ],
+          "scale": [
+            1.15,
+            0.7,
+            1
+          ],
+          "color": "#3ec45e",
+          "role": "foliage"
+        },
+        {
+          "id": "cliff-shrub-2",
+          "shape": "sphere",
+          "pos": [
+            0.56,
+            0.31,
+            0.24
+          ],
+          "args": [
+            0.085
+          ],
+          "scale": [
+            1.2,
+            0.65,
+            1.05
+          ],
+          "color": "#65d63e",
+          "role": "foliage"
+        },
+        {
+          "id": "mist-cloud-1",
+          "shape": "sphere",
+          "pos": [
+            -0.24,
+            0.9,
+            0.08
+          ],
+          "args": [
+            0.09
+          ],
+          "scale": [
+            1.7,
+            0.52,
+            1
+          ],
+          "color": "#ffffff",
+          "role": "cloud"
+        },
+        {
+          "id": "mist-cloud-2",
+          "shape": "sphere",
+          "pos": [
+            0.22,
+            1.02,
+            -0.1
+          ],
+          "args": [
+            0.08
+          ],
+          "scale": [
+            1.6,
+            0.5,
+            1
+          ],
+          "color": "#ffffff",
+          "role": "cloud"
+        }
+      ],
+      "aiSummary": "已升级为 v2「喀斯特地貌」版本（共 35 个构件）！把宽台山重构成了 6 座高低错落、陡峭瘦削的灰白石灰岩喀斯特峰丛（带顶部翠绿植被帽与崖壁青苔），山脚凿出了深邃的喀斯特溶洞拱门并引出一汪碧玉溶洞潭水，前方保留观景木栈道、暖光灯与国家公园标牌。你看看 360° 画面感觉像不像，还能继续改~"
+    },
+    "trait": "alpine",
+    "note": "喀斯特峰林溶蚀岩柱、石灰岩溶洞石拱、碧玉潭水与观景木栈道。",
+    "photos": [
+      {
+        "id": "ph-1796894852802-grrr",
+        "url": "/uploads/trip-1796894867487-5wwse0.jpg",
+        "exif": "NIKON Z 5 · 34mm · f/6.3"
+      }
+    ],
+    "createdAt": 1796894867731
   }
 ]

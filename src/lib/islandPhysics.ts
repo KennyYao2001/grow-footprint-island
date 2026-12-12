@@ -1,12 +1,16 @@
 import * as THREE from "three";
 import { IslandArchetype } from "@/types/footprint";
-import { distanceToExposedRailway, RAILWAY_CONFIG } from "./collisionRules";
+import {
+  distanceToExposedRailway,
+  getExactTerrainHeight,
+  RAILWAY_CONFIG,
+} from "./collisionRules";
 
 /**
  * =========================================================================
  * 1. ANALYTICAL 3D TERRAIN HEIGHTFIELD
- * Guarantees every character, building, tree, and landed prop sits flush
- * on the true ground elevation (never floating, never sinking into cliffs).
+ * Delegates to the single source of truth in collisionRules.ts so runtime
+ * characters and automated collision tests always match the 3D terrain!
  * =========================================================================
  */
 export function getTerrainHeight(
@@ -14,37 +18,7 @@ export function getTerrainHeight(
   z: number,
   archetype: IslandArchetype
 ): number {
-  // Check Northern Elevated Highland Terrace (centered at (-0.1, -1.55), rx=2.25, rz=1.45)
-  const hx = (x + 0.1) / 2.25;
-  const hz = (z + 1.55) / 1.45;
-  const hDist = Math.hypot(hx, hz);
-  if (hDist <= 0.96) {
-    return 0.96; // Flush top of northern highland grass
-  }
-  if (hDist <= 1.12) {
-    // Smooth ramp along cliff edge for jumping/climbing physics
-    const t = (1.12 - hDist) / 0.16;
-    return 0.45 + t * 0.51;
-  }
-
-  // Twin-Crescent southern sandy cove & rail-aligned wooden trestle bridge
-  if (archetype === "twin-crescent") {
-    const inCove = Math.abs(x) < 1.1 && z > 1.55 && z < 3.45;
-    if (inCove) {
-      if (Math.abs(z - 1.88) < 0.36) {
-        const t = Math.cos((x / 1.38) * (Math.PI / 2));
-        return 0.465 + Math.max(0, t * t) * 0.22;
-      }
-      return 0.28; // Flush top of sandy bay deck
-    }
-  }
-
-  // Main Island Lower Meadow Plateau (radius ~4.15)
-  const mainDist = Math.hypot(x, z);
-  if (mainDist <= 4.12) {
-    return 0.45;
-  }
-  return -0.22; // Ocean surface
+  return getExactTerrainHeight(x, z, archetype);
 }
 
 /**
@@ -120,40 +94,73 @@ export class SpatialCollisionWorld {
   }
 
   /**
-   * Computes smooth physical collision-avoidance + push-out for walking Onky characters
-   * so they steer AROUND lakes, buildings, and trees instead of walking through them!
+   * Computes smooth, dt-proportional tangential obstacle-avoidance + hard push-out for walking Onky characters
+   * so they glide effortlessly AROUND lakes, buildings, mountains, and lamps without ever bouncing back or getting stuck!
    */
   steerAndResolveCharacter(
     pos: THREE.Vector3,
     desiredVelX: number,
     desiredVelZ: number,
-    charRadius = 0.22
+    charRadius = 0.22,
+    targetX?: number,
+    targetZ?: number
   ): { vx: number; vz: number; x: number; z: number } {
+    const stepLen = Math.hypot(desiredVelX, desiredVelZ);
+    if (stepLen < 1e-6) {
+      return { vx: 0, vz: 0, x: pos.x, z: pos.z };
+    }
+
     let vx = desiredVelX;
     let vz = desiredVelZ;
 
-    // 1. Soft repulsive steering force slightly before contact
+    const toGoalX = targetX !== undefined ? targetX - pos.x : desiredVelX;
+    const toGoalZ = targetZ !== undefined ? targetZ - pos.z : desiredVelZ;
+    const goalLen = Math.hypot(toGoalX, toGoalZ) || 1;
+    const gx = toGoalX / goalLen;
+    const gz = toGoalZ / goalLen;
+
+    // 1. Velocity-scaled tangential slide around obstacles (ONLY when moving into an obstacle; never stronger than stepLen!)
     for (const c of this.colliders) {
       if (c.walkable) continue;
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
       const dist = Math.hypot(dx, dz) || 0.001;
-      const avoidDist = c.radius + charRadius + 0.35;
+      const minDist = c.radius + charRadius;
+      const avoidDist = minDist + 0.36;
       if (dist < avoidDist) {
-        const strength = ((avoidDist - dist) / avoidDist) * 0.08;
-        // Push outward + slight tangential slide so character smoothly walks around obstacles
         const nx = dx / dist;
         const nz = dz / dist;
-        vx += (nx - nz * 0.35) * strength;
-        vz += (nz + nx * 0.35) * strength;
+        const inward = -(vx * nx + vz * nz);
+        if (inward > 0) {
+          const blend = Math.min(1, (avoidDist - dist) / Math.max(0.08, avoidDist - minDist));
+          // Pick whichever tangent around the obstacle goes closer to the destination (with consistent tie-breaker)
+          const ccwX = -nz;
+          const ccwZ = nx;
+          const dotCcw = ccwX * gx + ccwZ * gz;
+          const sign = dotCcw >= -0.08 ? 1 : -1;
+          const tx = ccwX * sign;
+          const tz = ccwZ * sign;
+
+          // Remove inward component & redirect smoothly into tangential glide around the obstacle
+          vx += (nx * inward + tx * inward * 1.15) * blend;
+          vz += (nz * inward + tz * inward * 1.15) * blend;
+        }
       }
+    }
+
+    // Preserve crisp walking speed after tangential redirection
+    const steeredLen = Math.hypot(vx, vz);
+    if (steeredLen > 1e-5) {
+      const clampedScale = stepLen / steeredLen;
+      vx *= clampedScale;
+      vz *= clampedScale;
     }
 
     let nx = pos.x + vx;
     let nz = pos.z + vz;
 
     // 2. Hard position projection: strictly forbid penetrating any solid collider!
-    for (let iter = 0; iter < 2; iter++) {
+    for (let iter = 0; iter < 3; iter++) {
       for (const c of this.colliders) {
         if (c.walkable) continue;
         const dx = nx - c.x;
@@ -166,15 +173,15 @@ export class SpatialCollisionWorld {
           nz += (dz / dist) * push;
         }
       }
-      // Keep Onky safely on dry island ground (radius <= 3.75)
+      // Keep Onky safely on dry island ground (radius <= 3.78)
       const r = Math.hypot(nx, nz);
-      if (r > 3.75) {
-        nx = (nx / r) * 3.75;
-        nz = (nz / r) * 3.75;
+      if (r > 3.78) {
+        nx = (nx / r) * 3.78;
+        nz = (nz / r) * 3.78;
       }
     }
 
-    return { vx, vz, x: nx, z: nz };
+    return { vx: nx - pos.x, vz: nz - pos.z, x: nx, z: nz };
   }
 }
 
@@ -230,6 +237,7 @@ export class ClayParticleSystem {
       transparent: true,
       opacity: 0.92,
     });
+    mat.userData = { outlineParameters: { visible: false } };
 
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
