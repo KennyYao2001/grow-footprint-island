@@ -1567,32 +1567,6 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
             );
           })}
 
-          {/* On-Demand Combo Theater Stamps */}
-          {island.combos.length > 0 && (
-            <>
-              <div className="w-[2px] h-5 bg-[#e3d7c1] mx-1 shrink-0" />
-              {island.combos.map((cid) => {
-                const cm = COMBO_META[cid];
-                const isOn = activeCombo === cid;
-                return (
-                  <button
-                    key={cid}
-                    onClick={() => handleToggleCombo(cid)}
-                    className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${
-                      isOn
-                        ? "bg-[#ff9f43] text-[#2b1f16] border border-[#2b1f16]"
-                        : "text-[#574232] hover:bg-[#f4eedd]"
-                    }`}
-                    title={`点击触发/收起联动机关：${cm.name}`}
-                  >
-                    <span className="text-sm leading-none">{cm.icon}</span>
-                    {isOn && <span className="hidden sm:inline">{cm.name}</span>}
-                  </button>
-                );
-              })}
-            </>
-          )}
-
           {/* On-Demand Secret Ending Cycler */}
           <div className="w-[2px] h-5 bg-[#e3d7c1] mx-1 shrink-0" />
           <button
