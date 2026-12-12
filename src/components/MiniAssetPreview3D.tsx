@@ -135,7 +135,24 @@ export default function MiniAssetPreview3D({
     };
     rafId = requestAnimationFrame(tick);
 
+    // Deterministic multi-angle inspection hook for automated 360° visual self-check
+    const win = window as unknown as {
+      __setMiniPreviewView?: (yawRad: number, camY?: number, camZ?: number) => void;
+    };
+    win.__setMiniPreviewView = (yawRad: number, camY = 2.05, camZ = 4.35) => {
+      autoSpin = false;
+      userYaw = yawRad;
+      camera.position.set(0, camY, camZ);
+      camera.lookAt(0, 0.65, 0);
+      holder.rotation.y = userYaw;
+      coasterGroup.rotation.y = userYaw;
+      holder.position.y = 0.03;
+      renderer.clear();
+      outlineEffect.render(scene, camera);
+    };
+
     return () => {
+      delete win.__setMiniPreviewView;
       cancelAnimationFrame(rafId);
       ro.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onDown);

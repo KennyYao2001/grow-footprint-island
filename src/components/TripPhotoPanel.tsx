@@ -1,16 +1,34 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   BIOMES,
+  BIOME_ORDER,
   BiomeType,
+  FootprintPhoto,
   FootprintTrip,
   getBiomeDisplayMeta,
   IslandArchetype,
+  TRAIT_META,
+  TravelTrait,
 } from "@/types/footprint";
 import type { IslandSlotAllocation } from "@/lib/islandSlots";
 import { withBasePath } from "@/lib/appMode";
-import { Maximize2, MapPin, Trash2, X, Camera, Plus, Pin, Share2, Check } from "lucide-react";
+import {
+  Maximize2,
+  MapPin,
+  Trash2,
+  X,
+  Camera,
+  Plus,
+  Pin,
+  Share2,
+  Check,
+  Pencil,
+  Upload,
+  Loader2,
+  ArrowLeftRight,
+} from "lucide-react";
 
 interface TripPhotoPanelProps {
   biome: BiomeType;
@@ -24,6 +42,7 @@ interface TripPhotoPanelProps {
   onPinTrip?: (id: string) => void;
   onCopyShareLink?: (tripId: string, title: string) => void;
   onClose: () => void;
+  onUpdateTrip?: (id: string, updates: Partial<FootprintTrip>) => Promise<void> | void;
   onDeleteTrip?: (id: string) => void;
   onOpenImporter?: (defaultBiome?: BiomeType) => void;
 }
@@ -40,6 +59,7 @@ export default function TripPhotoPanel({
   onPinTrip,
   onCopyShareLink,
   onClose,
+  onUpdateTrip,
   onDeleteTrip,
   onOpenImporter,
 }: TripPhotoPanelProps) {
@@ -49,8 +69,25 @@ export default function TripPhotoPanel({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  // Local Studio Inline Editor state
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editLocation, setEditLocation] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editBiome, setEditBiome] = useState<BiomeType>(biome);
+  const [editTrait, setEditTrait] = useState<TravelTrait | undefined>(undefined);
+  const [editSlotId, setEditSlotId] = useState<string>("");
+  const [editNote, setEditNote] = useState("");
+  const [editPhotos, setEditPhotos] = useState<FootprintPhoto[]>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   useEffect(() => {
     setConfirmDeleteId(null);
+    setIsEditing(false);
+    setEditError(null);
   }, [biome, focusedTripId, tripIdx]);
 
   useEffect(() => {
@@ -127,6 +164,353 @@ export default function TripPhotoPanel({
   const isOverflow = !placedInfo;
   const isPrimaryHero = placedInfo?.slot.priority === 0 && !placedInfo.borrowed;
 
+  const startEditing = () => {
+    setEditTitle(currentTrip.title);
+    setEditLocation(currentTrip.location);
+    setEditDate(currentTrip.date);
+    setEditBiome(currentTrip.biome);
+    setEditTrait(currentTrip.trait);
+    setEditSlotId(currentTrip.slotId || placedInfo?.slot.slotId || "");
+    setEditNote(currentTrip.note || "");
+    setEditPhotos([...currentTrip.photos]);
+    setEditError(null);
+    setIsEditing(true);
+  };
+
+  const handleUploadExtraPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingPhoto(true);
+    setEditError(null);
+    try {
+      const lower = file.name.toLowerCase();
+      const isHeic =
+        lower.endsWith(".heic") ||
+        lower.endsWith(".heif") ||
+        file.type === "image/heic" ||
+        file.type === "image/heif";
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(isHeic ? "/api/upload?convert=jpeg" : "/api/upload", {
+        method: "POST",
+        body: fd,
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || "图片上传失败");
+      }
+      const data = await res.json();
+      const newPhoto: FootprintPhoto = {
+        id: `ph-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        url: data.url as string,
+        exif: isHeic ? "iPhone HEIC 纯净原图" : "纯净原图",
+      };
+      setEditPhotos((prev) =>
+        prev.length >= 2 ? [prev[0], newPhoto] : [...prev, newPhoto]
+      );
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "上传失败，请重试");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateTrip || !editTitle.trim() || editPhotos.length === 0) return;
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await onUpdateTrip(currentTrip.id, {
+        title: editTitle.trim(),
+        location: editLocation.trim() || editTitle.trim(),
+        date: editDate.trim() || currentTrip.date,
+        biome: editBiome,
+        trait: editTrait,
+        slotId: editSlotId || undefined,
+        note: editNote.trim(),
+        photos: editPhotos.slice(0, 2),
+      });
+      setIsEditing(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : "保存失败，请重试");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  if (isEditing && onUpdateTrip) {
+    return (
+      <form
+        onSubmit={handleSaveEdit}
+        className="w-full md:w-[372px] max-h-[68vh] md:max-h-[calc(100vh-7.5rem)] overflow-y-auto rounded-3xl border-2 border-[#2b1f16] bg-[#fffef7] shadow-[0_6px_0_#2b1f16] p-4 flex flex-col gap-3 text-[#2b1f16]"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-sm font-extrabold">
+            <span>✏️</span>
+            <span>编辑旅行足迹</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsEditing(false)}
+            className="p-1.5 rounded-full hover:bg-[#f2ebd9] text-[#574232] transition"
+            title="取消编辑"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Title */}
+        <div className="space-y-1">
+          <label className="text-[11px] font-bold text-[#6d5947]">足迹标题</label>
+          <input
+            type="text"
+            required
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            className="w-full px-3 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs font-semibold focus:outline-none focus:border-[#2b1f16]"
+            placeholder="例如：雷尼尔雪山"
+          />
+        </div>
+
+        {/* Location + Date */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-[#6d5947]">地点</label>
+            <input
+              type="text"
+              value={editLocation}
+              onChange={(e) => setEditLocation(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs focus:outline-none focus:border-[#2b1f16]"
+              placeholder="美国 · 西雅图"
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-[#6d5947]">日期 (改年份可迁岛)</label>
+            <input
+              type="text"
+              value={editDate}
+              onChange={(e) => setEditDate(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs font-mono focus:outline-none focus:border-[#2b1f16]"
+              placeholder="2026.06"
+            />
+          </div>
+        </div>
+
+        {/* Biome 6-choice */}
+        <div className="space-y-1">
+          <label className="text-[11px] font-bold text-[#6d5947]">落位地貌区域（3D 雕件保留不动）</label>
+          <div className="grid grid-cols-3 gap-1">
+            {BIOME_ORDER.map((b) => {
+              const bm = getBiomeDisplayMeta(b, archetype);
+              const active = editBiome === b;
+              return (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setEditBiome(b)}
+                  className={`flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                    active
+                      ? "bg-[#ffe44d] text-[#2b1f16] border-[#2b1f16] shadow-[0_1.5px_0_#2b1f16]"
+                      : "bg-white text-[#6d5947] border-[#dfd3bc] hover:bg-[#f8f3e6]"
+                  }`}
+                >
+                  <span>{bm.icon}</span>
+                  <span className="truncate">{bm.short}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Travel Trait 6-choice */}
+        <div className="space-y-1">
+          <label className="text-[11px] font-bold text-[#6d5947]">旅行风貌气质（影响 4 维 DNA）</label>
+          <div className="grid grid-cols-3 gap-1">
+            {(Object.keys(TRAIT_META) as TravelTrait[]).map((tr) => {
+              const active = editTrait === tr;
+              return (
+                <button
+                  key={tr}
+                  type="button"
+                  onClick={() => setEditTrait(active ? undefined : tr)}
+                  className={`flex items-center justify-center gap-1 px-1.5 py-1 rounded-xl text-[10px] font-bold border transition ${
+                    active
+                      ? "bg-[#9be632] text-[#1c3405] border-[#2b1f16]"
+                      : "bg-white text-[#6d5947] border-[#dfd3bc] hover:bg-[#f8f3e6]"
+                  }`}
+                >
+                  <span>{TRAIT_META[tr].icon}</span>
+                  <span className="truncate">{TRAIT_META[tr].label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Permanent 18-Slot Position Picker & Swapper */}
+        {slotAllocation && slotAllocation.allSlots.length > 0 && (
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-[#6d5947]">
+              📍 摆放槽位（永久锁定 · 选已有位置将自动互换）
+            </label>
+            <select
+              value={editSlotId}
+              onChange={(e) => setEditSlotId(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs font-semibold text-[#2b1f16] focus:outline-none focus:border-[#2b1f16]"
+            >
+              <optgroup label="🏝️ 主岛 14 槽位">
+                {slotAllocation.allSlots
+                  .filter((s) => s.tier !== "satellite")
+                  .map((s) => {
+                    const holder = slotAllocation.bySlotId[s.slotId];
+                    const statusLabel =
+                      holder?.trip.id === currentTrip.id
+                        ? "✅ 当前位置"
+                        : holder
+                        ? `🔄 互换：${holder.trip.title.slice(0, 12)}`
+                        : "🟢 空位";
+                    return (
+                      <option key={s.slotId} value={s.slotId}>
+                        {s.label} ({s.slotId}) — {statusLabel}
+                      </option>
+                    );
+                  })}
+              </optgroup>
+              <optgroup label="🛰️ 外圈 4 座卫星浮岛展台">
+                {slotAllocation.allSlots
+                  .filter((s) => s.tier === "satellite")
+                  .map((s) => {
+                    const holder = slotAllocation.bySlotId[s.slotId];
+                    const statusLabel =
+                      holder?.trip.id === currentTrip.id
+                        ? "✅ 当前位置"
+                        : holder
+                        ? `🔄 互换：${holder.trip.title.slice(0, 12)}`
+                        : "🟢 空位（自动升起浮岛）";
+                    return (
+                      <option key={s.slotId} value={s.slotId}>
+                        {s.label} ({s.slotId}) — {statusLabel}
+                      </option>
+                    );
+                  })}
+              </optgroup>
+            </select>
+          </div>
+        )}
+
+        {/* Travel Note */}
+        <div className="space-y-1">
+          <label className="text-[11px] font-bold text-[#6d5947]">旅行笔记</label>
+          <textarea
+            rows={2}
+            value={editNote}
+            onChange={(e) => setEditNote(e.target.value)}
+            className="w-full px-3 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs leading-relaxed resize-none focus:outline-none focus:border-[#2b1f16]"
+            placeholder="记录那一刻的心情和故事..."
+          />
+        </div>
+
+        {/* Pure Original Photos Manager (1-2 photos) */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold text-[#6d5947]">
+              纯净原图 ({editPhotos.length}/2 · 支持 JPG/PNG/iPhone HEIC)
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,.heic,.heif"
+              onChange={handleUploadExtraPhoto}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploadingPhoto}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f4eedd] hover:bg-[#ffe44d] border border-[#2b1f16]/40 text-[10px] font-bold transition disabled:opacity-50"
+            >
+              {uploadingPhoto ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Upload className="w-3 h-3" />
+              )}
+              <span>{editPhotos.length >= 2 ? "替换副图" : "添加原图"}</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {editPhotos.map((ph, idx) => (
+              <div
+                key={ph.id}
+                className="relative rounded-xl overflow-hidden border border-[#cfc2ab] aspect-[4/3] bg-slate-900"
+              >
+                <img
+                  src={withBasePath(ph.url)}
+                  alt={`photo-${idx + 1}`}
+                  className="w-full h-full object-cover"
+                />
+                <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-full bg-black/60 text-white text-[9px] font-mono">
+                  {idx === 0 ? "主图" : "副图"}
+                </span>
+                <div className="absolute bottom-1 right-1 flex items-center gap-1">
+                  {idx === 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditPhotos((prev) => [prev[1], prev[0]])
+                      }
+                      className="p-1 rounded-full bg-white/90 text-slate-800 hover:bg-[#ffe44d] transition"
+                      title="设为主图"
+                    >
+                      <ArrowLeftRight className="w-3 h-3" />
+                    </button>
+                  )}
+                  {editPhotos.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditPhotos((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="p-1 rounded-full bg-rose-600/90 text-white hover:bg-rose-700 transition"
+                      title="移除这张图"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {editError && (
+          <div className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+            ⚠️ {editError}
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#e5dac5]">
+          <button
+            type="button"
+            onClick={() => setIsEditing(false)}
+            className="px-3 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs font-bold text-[#6d5947] hover:bg-[#f4eedd] transition"
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            disabled={savingEdit || uploadingPhoto || !editTitle.trim()}
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#9be632] hover:bg-[#8cd61e] border-2 border-[#2b1f16] shadow-[0_2px_0_#2b1f16] active:translate-y-[1px] active:shadow-none text-xs font-extrabold text-[#2b1f16] transition disabled:opacity-50"
+          >
+            {savingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <span>💾</span>}
+            <span>{savingEdit ? "保存中..." : "保存修改"}</span>
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   return (
     <>
       <div className="w-full md:w-[352px] max-h-[54vh] md:max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-3xl border border-white/70 bg-white/82 md:bg-white/75 backdrop-blur-2xl shadow-[0_24px_64px_rgba(15,23,42,0.25)] p-3.5 md:p-4 flex flex-col gap-2.5 md:gap-3 text-slate-900">
@@ -147,6 +531,8 @@ export default function TripPhotoPanel({
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     isOverflow
                       ? "bg-slate-200 text-slate-700"
+                      : placedInfo.slot.tier === "satellite"
+                      ? "bg-violet-100 text-violet-800"
                       : placedInfo.borrowed
                       ? "bg-sky-100 text-sky-800"
                       : "bg-emerald-100 text-emerald-800"
@@ -154,9 +540,9 @@ export default function TripPhotoPanel({
                 >
                   {isOverflow
                     ? "📦 纪念馆珍藏"
-                    : placedInfo.borrowed
-                    ? "🏝️ 跨区借位展示"
-                    : "🏝️ 已登岛展示"}
+                    : placedInfo.slot.tier === "satellite"
+                    ? `🛰️ ${placedInfo.slot.label}`
+                    : `📍 ${placedInfo.slot.label}`}
                 </span>
               )}
             </div>
@@ -257,6 +643,57 @@ export default function TripPhotoPanel({
           )}
         </div>
 
+        {/* Permanent 18-Slot Position Picker & Swapper */}
+        {slotAllocation && slotAllocation.allSlots.length > 0 && (
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-[#6d5947]">
+              📍 摆放槽位（永久锁定 · 选已有位置将自动互换）
+            </label>
+            <select
+              value={editSlotId}
+              onChange={(e) => setEditSlotId(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs font-semibold text-[#2b1f16] focus:outline-none focus:border-[#2b1f16]"
+            >
+              <optgroup label="🏝️ 主岛 14 槽位">
+                {slotAllocation.allSlots
+                  .filter((s) => s.tier !== "satellite")
+                  .map((s) => {
+                    const holder = slotAllocation.bySlotId[s.slotId];
+                    const statusLabel =
+                      holder?.trip.id === currentTrip.id
+                        ? "✅ 当前位置"
+                        : holder
+                        ? `🔄 互换：${holder.trip.title.slice(0, 12)}`
+                        : "🟢 空位";
+                    return (
+                      <option key={s.slotId} value={s.slotId}>
+                        {s.label} ({s.slotId}) — {statusLabel}
+                      </option>
+                    );
+                  })}
+              </optgroup>
+              <optgroup label="🛰️ 外圈 4 座卫星浮岛展台">
+                {slotAllocation.allSlots
+                  .filter((s) => s.tier === "satellite")
+                  .map((s) => {
+                    const holder = slotAllocation.bySlotId[s.slotId];
+                    const statusLabel =
+                      holder?.trip.id === currentTrip.id
+                        ? "✅ 当前位置"
+                        : holder
+                        ? `🔄 互换：${holder.trip.title.slice(0, 12)}`
+                        : "🟢 空位（自动升起浮岛）";
+                    return (
+                      <option key={s.slotId} value={s.slotId}>
+                        {s.label} ({s.slotId}) — {statusLabel}
+                      </option>
+                    );
+                  })}
+              </optgroup>
+            </select>
+          </div>
+        )}
+
         {/* Travel Note */}
         {currentTrip.note && (
           <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
@@ -265,15 +702,17 @@ export default function TripPhotoPanel({
         )}
 
         {/* Footer EXIF & Actions */}
-        <div className="pt-2.5 border-t border-slate-900/10 flex items-center justify-between gap-2 text-xs text-slate-600">
-          <span className="inline-flex items-center gap-1 font-mono truncate">
+        <div className="pt-2.5 border-t border-slate-900/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <span className="inline-flex items-center gap-1 font-mono truncate max-w-full">
             <Camera className="w-3.5 h-3.5 shrink-0" />
-            {currentPhoto.exif ||
-              (currentTrip.lat != null && currentTrip.lng != null
-                ? `${currentTrip.lat.toFixed(2)}°, ${currentTrip.lng.toFixed(2)}°`
-                : "纯净原图")}
+            <span className="truncate">
+              {currentPhoto.exif ||
+                (currentTrip.lat != null && currentTrip.lng != null
+                  ? `${currentTrip.lat.toFixed(2)}°, ${currentTrip.lng.toFixed(2)}°`
+                  : "纯净原图")}
+            </span>
           </span>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
             <button
               onClick={() => {
                 if (typeof window !== "undefined") {
@@ -307,14 +746,24 @@ export default function TripPhotoPanel({
                 </>
               )}
             </button>
-            {onPinTrip && (!isPrimaryHero || isOverflow) && (
+            {onPinTrip && isOverflow && (
               <button
                 onClick={() => onPinTrip(currentTrip.id)}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-300/90 hover:bg-amber-300 text-stone-900 font-bold border border-stone-900/20 transition"
-                title={isOverflow ? "将此雕件换上小岛展示" : "置顶到本区最显眼主展位"}
+                title="将此雕件换上小岛展示"
               >
                 <Pin className="w-3 h-3" />
-                <span>{isOverflow ? "换它登岛" : "置顶主位"}</span>
+                <span>换它登岛</span>
+              </button>
+            )}
+            {onUpdateTrip && (
+              <button
+                onClick={startEditing}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50/95 hover:bg-sky-100 text-sky-800 font-semibold border border-sky-200 transition"
+                title="编辑这条足迹的标题、日期、地点、笔记或照片（本地版专属）"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>编辑</span>
               </button>
             )}
             {onOpenImporter && (

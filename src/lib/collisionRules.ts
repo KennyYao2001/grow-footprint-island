@@ -175,6 +175,8 @@ export interface IslandWorldBlueprint {
     heritage: { x: number; z: number };
     heritageTree: { x: number; z: number };
     heritageDual: { x: number; z: number; radius: number };
+    heritageThird: { x: number; z: number; radius: number };
+    scenicBay: { x: number; z: number; radius: number };
     cityMain: { x: number; z: number };
     citySkyA: { x: number; z: number };
     cityDual: { x: number; z: number; radius: number };
@@ -189,6 +191,7 @@ export interface IslandWorldBlueprint {
     lighthouse: { x: number; z: number };
     fence: { x: number; z: number; rotY: number };
   };
+  satelliteSlots: Array<{ id: string; label: string; x: number; y: number; z: number; rotY: number; radius: number }>;
   onkyHomeSpots: Array<{ id: string; x: number; z: number; radius: number }>;
   onkyBiomeSpots: Record<BiomeType, [number, number, number]>;
   streetLamps: Array<{ id: string; x: number; z: number; radius: number }>;
@@ -323,6 +326,15 @@ function makeBlueprint(cfg: {
       heritage: { x: heritage[0], z: heritage[1] },
       heritageTree: { x: heritage[0] - 0.06, z: heritage[1] + 0.94 },
       heritageDual: { x: -3.02, z: -1.16, radius: 0.48 },
+      heritageThird: { x: -2.72, z: 1.84, radius: 0.36 },
+      scenicBay:
+        cfg.archetype === "floating-cloud" || cfg.archetype === "canyon-terrace"
+          ? { x: 2.78, z: -2.08, radius: 0.36 }
+          : cfg.archetype === "winter-glacier"
+          ? { x: -2.82, z: -2.08, radius: 0.36 }
+          : cfg.mountainSide === "ne"
+          ? { x: -2.15, z: -2.6, radius: 0.38 }
+          : { x: 2.25, z: -2.45, radius: 0.38 },
       cityMain: { x: cityMain[0], z: cityMain[1] },
       citySkyA: { x: citySkyA[0], z: citySkyA[1] },
       cityDual: { x: 2.98, z: -1.16, radius: 0.44 },
@@ -337,6 +349,12 @@ function makeBlueprint(cfg: {
       lighthouse: { x: lighthouse[0], z: lighthouse[1] },
       fence: { x: -2.62, z: -1.78, rotY: 0.58 },
     },
+    satelliteSlots: [
+      { id: "islet-1", label: "西南卫星浮岛", x: -4.65, y: 0.38, z: 3.35, rotY: 0.52, radius: 0.68 },
+      { id: "islet-2", label: "东南卫星浮岛", x: 4.75, y: 0.38, z: 3.15, rotY: -0.52, radius: 0.68 },
+      { id: "islet-3", label: "西北卫星浮岛", x: -5.15, y: 0.52, z: -1.35, rotY: 0.42, radius: 0.68 },
+      { id: "islet-4", label: "东北卫星浮岛", x: 5.25, y: 0.52, z: -1.65, rotY: -0.42, radius: 0.68 },
+    ],
     onkyHomeSpots: [
       { id: "onky-adult-1", x: Number((famCenter - 0.46).toFixed(2)), z: famZBack, radius: 0.19 },
       { id: "onky-adult-2", x: Number((famCenter + 0.46).toFixed(2)), z: famZBack, radius: 0.19 },
@@ -431,7 +449,7 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
       rx: 2.40,
       rz: 1.64,
       trackShape: "bridge-arch",
-      portalAngles: [-0.46, -Math.PI + 0.40],
+      portalAngles: [-0.41, -Math.PI + 0.36],
       tunnelStyle: "stone",
       hasSouthBridge: true,
     },
@@ -464,12 +482,12 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
       { cx: 1.88, cz: -2.70, rx: 0.68, rz: 0.52, topY: 0.72, cliffH: 0.32, grassH: 0.12, seed: 8.1 },
     ],
     railway: {
-      cx: -0.06,
-      cz: 0.26,
+      cx: -0.04,
+      cz: 0.28,
       rx: 2.34,
-      rz: 1.58,
+      rz: 1.56,
       trackShape: "sky-squircle",
-      portalAngles: [-0.46, -Math.PI + 0.42],
+      portalAngles: [-0.36, -Math.PI + 0.36],
       tunnelStyle: "crystal-sky",
     },
     dock: {
@@ -501,12 +519,12 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
       { cx: 1.88, cz: -2.72, rx: 0.68, rz: 0.50, topY: 0.68, cliffH: 0.28, grassH: 0.12, seed: 9.2 },
     ],
     railway: {
-      cx: 0.16,
-      cz: 0.30,
+      cx: 0.14,
+      cz: 0.32,
       rx: 2.26,
-      rz: 1.56,
+      rz: 1.54,
       trackShape: "canyon-rect",
-      portalAngles: [-0.42, -Math.PI + 0.46],
+      portalAngles: [-0.40, -Math.PI + 0.48],
       tunnelStyle: "wood-mine",
     },
     dock: {
@@ -538,12 +556,12 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
       { cx: 1.92, cz: -2.68, rx: 0.72, rz: 0.54, topY: 0.72, cliffH: 0.32, grassH: 0.12, seed: 4.8 },
     ],
     railway: {
-      cx: -0.16,
-      cz: 0.28,
+      cx: -0.14,
+      cz: 0.30,
       rx: 2.28,
-      rz: 1.56,
+      rz: 1.54,
       trackShape: "lagoon-wave",
-      portalAngles: [-0.46, -Math.PI + 0.42],
+      portalAngles: [-0.40, -Math.PI + 0.46],
       tunnelStyle: "coral",
     },
     dock: {
@@ -575,12 +593,12 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
       { cx: -1.90, cz: -2.70, rx: 0.68, rz: 0.52, topY: 0.72, cliffH: 0.34, grassH: 0.12, seed: 2.4 },
     ],
     railway: {
-      cx: 0.14,
-      cz: 0.28,
-      rx: 2.26,
-      rz: 1.56,
+      cx: 0.12,
+      cz: 0.30,
+      rx: 2.20,
+      rz: 1.54,
       trackShape: "basalt-hex",
-      portalAngles: [-0.42, -Math.PI + 0.46],
+      portalAngles: [-0.38, -Math.PI + 0.48],
       tunnelStyle: "lava-tube",
     },
     dock: {
@@ -598,7 +616,7 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
     mountainHeight: 1.94,
     chaletPos: [0.54, -1.58, -0.32],
     wonderPos: [1.56, -1.42],
-    cityMainPos: [3.24, -0.05],
+    cityMainPos: [3.28, -0.05],
     citySkyAPos: [3.28, 1.04],
     hasSatelliteIslet: false,
   }),
@@ -613,12 +631,12 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
       { cx: -1.92, cz: -2.70, rx: 0.66, rz: 0.50, topY: 0.68, cliffH: 0.28, grassH: 0.12, seed: 1.3 },
     ],
     railway: {
-      cx: -0.14,
-      cz: 0.28,
+      cx: -0.12,
+      cz: 0.30,
       rx: 2.28,
-      rz: 1.56,
+      rz: 1.54,
       trackShape: "glacier-crest",
-      portalAngles: [-0.46, -Math.PI + 0.42],
+      portalAngles: [-0.42, -Math.PI + 0.46],
       tunnelStyle: "ice-cave",
     },
     dock: {
@@ -651,12 +669,12 @@ export const ISLAND_BLUEPRINTS: Record<IslandArchetype, IslandWorldBlueprint> = 
       { cx: 3.56, cz: 2.02, rx: 0.46, rz: 0.38, topY: 0.62, cliffH: 0.24, grassH: 0.10, seed: 6.8 },
     ],
     railway: {
-      cx: 0.16,
-      cz: 0.30,
-      rx: 2.26,
-      rz: 1.56,
+      cx: 0.14,
+      cz: 0.32,
+      rx: 2.30,
+      rz: 1.58,
       trackShape: "oasis-curve",
-      portalAngles: [-0.42, -Math.PI + 0.46],
+      portalAngles: [-0.40, -Math.PI + 0.48],
       tunnelStyle: "sandstone",
     },
     dock: {
@@ -732,16 +750,20 @@ export function getExactTerrainHeight(
     }
   }
 
-  // 3. Twin-Crescent Dual Organic Ellipses + Southern Sandy Cove
+  // 3. Twin-Crescent Seamless Single-Mesh Crescent Lake Island
   if (archetype === "twin-crescent") {
-    const westDist = Math.hypot((x + 1.45) / 2.74, (z - 0.15) / 3.82);
-    const eastDist = Math.hypot((x - 1.52) / 2.56, (z - 0.10) / 3.68);
-    if (westDist <= 1.0 || eastDist <= 1.0) {
+    const r = Math.hypot(x, z);
+    const ang = Math.atan2(z, x);
+    let dSouth = ang - Math.PI / 2;
+    while (dSouth > Math.PI) dSouth -= Math.PI * 2;
+    while (dSouth < -Math.PI) dSouth += Math.PI * 2;
+    const coveIndent = 0.122 * Math.exp(-(dSouth * dSouth) / (2 * 0.34 * 0.34));
+    const twinLobe = 0.034 * Math.cos(2 * ang);
+    const shoreR = 4.18 * (1 + twinLobe - coveIndent);
+    if (r <= shoreR) {
       return 0.45;
     }
-    if (Math.hypot((x - 0.05) / 2.8, (z - 1.95) / 1.55) <= 1.0) {
-      return 0.28;
-    }
+    return -0.22;
   }
 
   // 4. Main Island Lower Meadow Plateau (radius ~4.15, flush top = 0.45)
@@ -769,24 +791,24 @@ export function sampleRailwayPoint(
   // Apply BOLD, unmistakably visible yet building-safe track silhouettes per island archetype!
   switch (r.trackShape) {
     case "sky-squircle": {
-      // Crisp squared-off sky avenue + high elevated Sky-Viaduct span across the entire south front!
-      const p = 0.72;
+      // Crisp squared-off sky avenue + smooth elevated Sky-Viaduct span cleanly across the open south front!
+      const p = 0.80;
       ux = Math.sign(ca) * Math.pow(Math.abs(ca), p);
       uz = Math.sign(sa) * Math.pow(Math.abs(sa), p);
-      if (sa > 0.08) {
-        const s = Math.sin(Math.min(1, (sa - 0.08) / 0.92) * Math.PI * 0.5);
-        y += 0.22 * s * s;
+      if (sa > 0.28) {
+        const s = Math.sin(Math.min(1, (sa - 0.28) / 0.72) * Math.PI * 0.5);
+        y += 0.16 * s * s;
       }
       break;
     }
     case "canyon-rect": {
-      // Bold sharp-cornered rectangular canyon mine-cart rail + raised eastern timber trestle!
-      const p = 0.68;
+      // Bold rectangular canyon mine-cart rail + raised eastern timber trestle cleanly outside mesa walls!
+      const p = 0.76;
       ux = Math.sign(ca) * Math.pow(Math.abs(ca), p);
       uz = Math.sign(sa) * Math.pow(Math.abs(sa), p);
-      if (sa > 0.12 && ca > -0.35) {
-        const t = Math.sin(Math.min(1, (sa - 0.12) / 0.88) * Math.PI);
-        y += 0.16 * t;
+      if (sa > 0.22 && ca > -0.30) {
+        const t = Math.sin(Math.min(1, (sa - 0.22) / 0.78) * Math.PI);
+        y += 0.15 * t;
       }
       break;
     }
@@ -834,12 +856,35 @@ export function sampleRailwayPoint(
   return { x, y, z };
 }
 
+/** Exact 2D footprint test against THIS island's 2nd-tier highland cliff wall (shared by tunnel masking & collision audit!) */
+export function isPointInsideHighlandWall(
+  x: number,
+  z: number,
+  archetype: IslandArchetype,
+  pad = 0
+): boolean {
+  const bp = getIslandBlueprint(archetype);
+  const hl = bp.highland;
+  if (bp.highlandStyle === "mesa-stepped" || bp.highlandStyle === "dune-plateau") {
+    // Matches the exact rectangular mesa/kasbah bottom footprint in grow3dBuilders.ts!
+    const halfW = (hl.rx * 1.82 * 1.06) / 2 + pad;
+    const halfD = (hl.rz * 1.62 * 1.06) / 2 + pad;
+    return Math.abs(x - hl.cx) < halfW && Math.abs(z - hl.cz) < halfD;
+  }
+  const rx = hl.rx * 1.09 + pad;
+  const rz = hl.rz * 1.09 + pad;
+  return Math.hypot((x - hl.cx) / rx, (z - hl.cz) / rz) < 1.0;
+}
+
 export function isInsideTrainTunnel(
   x: number,
   z: number,
   archetype: IslandArchetype = "classic"
 ): boolean {
   const r = getIslandBlueprint(archetype).railway;
+  if (isPointInsideHighlandWall(x, z, archetype, 0.02)) {
+    return true;
+  }
   return z < r.tunnelZMax && x > r.tunnelXMin && x < r.tunnelXMax;
 }
 
@@ -922,9 +967,11 @@ export function getStaticSceneVolumes(archetype: IslandArchetype): {
     { kind: "cylinder", id: "chalet", category: "building", x: s.chalet.x, z: s.chalet.z, minY: 0.96, maxY: 1.68, radius: 0.34 },
     { kind: "cylinder", id: "mountain-secondary-asset", category: "building", x: s.mountainDual.x, z: s.mountainDual.z, minY: 0.96, maxY: 1.95, radius: s.mountainDual.radius },
     { kind: "cylinder", id: "wonder", category: "building", x: s.wonder.x, z: s.wonder.z, minY: 0.96, maxY: 2.25, radius: 0.54 },
-    // Heritage (West + Dual-Slot Secondary)
+    // Heritage (West + Dual + Third SW Meadow + Scenic Bay Slot #14)
     { kind: "cylinder", id: "heritage", category: "building", x: s.heritage.x, z: s.heritage.z, minY: 0.45, maxY: 2.05, radius: 0.56 },
     { kind: "cylinder", id: "heritage-secondary", category: "building", x: s.heritageDual.x, z: s.heritageDual.z, minY: 0.45, maxY: 1.65, radius: s.heritageDual.radius },
+    { kind: "cylinder", id: "heritage-third", category: "building", x: s.heritageThird.x, z: s.heritageThird.z, minY: 0.45, maxY: 1.65, radius: s.heritageThird.radius },
+    { kind: "cylinder", id: "scenic-bay", category: "building", x: s.scenicBay.x, z: s.scenicBay.z, minY: 0.45, maxY: 1.75, radius: s.scenicBay.radius },
     // City (East + Dual-Slot Secondary)
     { kind: "cylinder", id: "city-main", category: "building", x: s.cityMain.x, z: s.cityMain.z, minY: 0.45, maxY: 2.3, radius: 0.54 },
     { kind: "cylinder", id: "city-skyA", category: "building", x: s.citySkyA.x, z: s.citySkyA.z, minY: 0.45, maxY: 1.85, radius: 0.34 },
@@ -1032,19 +1079,20 @@ export function runFullCollisionAudit(): CollisionAuditReport {
       }
     }
 
-    // RULE 2: Static Buildings & Pond vs Exposed Railway & Train Envelope
+    // RULE 2: Static Buildings & Pond vs Exposed Railway & Full Sleeper/Train Envelope
     for (const cyl of cylinders) {
       if (cyl.minY >= 0.96) continue;
       if (cyl.category === "dock" || cyl.category === "islet") continue;
       const dRail = distanceToExposedRailway(cyl.x, cyl.z, arch);
-      const clearance = dRail - (cyl.radius + bp.railway.trainHalfWidth);
+      const railHalf = Math.max(bp.railway.trainHalfWidth, 0.20);
+      const clearance = dRail - (cyl.radius + railHalf);
       record(
         "STATIC_VS_RAILWAY",
         arch,
         cyl.id,
         "railway-train-envelope",
         clearance,
-        `${cyl.id} is only ${dRail.toFixed(2)}u from exposed rail (needs >= ${(cyl.radius + bp.railway.trainHalfWidth).toFixed(2)}u)`
+        `${cyl.id} is only ${dRail.toFixed(2)}u from exposed rail (needs >= ${(cyl.radius + railHalf).toFixed(2)}u)`
       );
     }
 
@@ -1394,6 +1442,63 @@ export function runFullCollisionAudit(): CollisionAuditReport {
       0.95 - mastHighlandNorm,
       `Gondola lower mast at (${gStart.x.toFixed(2)}, ${gStart.z.toFixed(2)}) overhangs highland edge (norm=${mastHighlandNorm.toFixed(2)})!`
     );
+
+    // RULE 18: Exposed Railway & Tunnel Portals vs ALL Highland Rim Decorations across ALL 8 Islands!
+    const rimProps: Array<{ id: string; x: number; z: number; r: number }> = [];
+    if (bp.highlandStyle === "cloud-stepped") {
+      for (let i = 0; i < 4; i++) {
+        const a = 0.92 + (i / 3) * (Math.PI - 1.84);
+        const px = hl.cx + Math.cos(a) * (hl.rx * 0.94);
+        const pz = hl.cz + Math.sin(a) * (hl.rz * 0.94);
+        rimProps.push({ id: `cloud-crystal-${i}`, x: px, z: pz, r: 0.20 });
+        rimProps.push({ id: `cloud-balcony-${i}`, x: px, z: pz + 0.06, r: 0.28 });
+      }
+    } else if (bp.highlandStyle === "mesa-stepped") {
+      const d = hl.rz * 1.62;
+      rimProps.push({ id: "canyon-ladder", x: hl.cx + 0.15, z: hl.cz + d * 0.54, r: 0.20 });
+    } else if (bp.highlandStyle === "coral-terrace") {
+      rimProps.push({ id: "atoll-plunge-pool", x: hl.cx - 0.18, z: hl.cz + hl.rz * 1.02 + 0.12, r: 0.40 });
+    } else if (bp.highlandStyle === "basalt-fort") {
+      rimProps.push({ id: "onsen-L", x: hl.cx - 0.42, z: hl.cz + hl.rz * 1.04, r: 0.38 });
+      rimProps.push({ id: "onsen-R", x: hl.cx + 0.48, z: hl.cz + hl.rz * 1.03, r: 0.38 });
+      for (let i = 0; i < 4; i++) {
+        const a = 0.96 + (i / 3) * (Math.PI - 2.16);
+        rimProps.push({
+          id: `basalt-col-${i}`,
+          x: hl.cx + Math.cos(a) * (hl.rx * 0.94),
+          z: hl.cz + Math.sin(a) * (hl.rz * 0.94),
+          r: 0.28,
+        });
+      }
+    } else if (bp.highlandStyle === "ice-shelf") {
+      rimProps.push({ id: "ice-slab2", x: hl.cx - 0.95, z: hl.cz + 0.52, r: 0.62 });
+    } else if (bp.highlandStyle === "crescent-c") {
+      rimProps.push({ id: "classic-stairs", x: hl.cx - 0.16, z: hl.cz + hl.rz * 0.94 + 0.22, r: 0.36 });
+    }
+
+    for (const rp of rimProps) {
+      const dRail = distanceToExposedRailway(rp.x, rp.z, arch);
+      const clr = dRail - (rp.r + 0.19);
+      record(
+        "RAILWAY_VS_HIGHLAND_RIM_PROP",
+        arch,
+        rp.id,
+        "railway-track",
+        clr,
+        `${rp.id} clips exposed railway by ${Math.abs(clr).toFixed(3)}u`
+      );
+      for (const pt of portalPts) {
+        const pClr = Math.hypot(pt.x - rp.x, pt.z - rp.z) - (0.30 + rp.r);
+        record(
+          "PORTAL_VS_HIGHLAND_RIM_PROP",
+          arch,
+          pt.id,
+          rp.id,
+          pClr,
+          `${pt.id} overlaps ${rp.id} by ${Math.abs(pClr).toFixed(3)}u`
+        );
+      }
+    }
 
     // RULE 17: Mountain Cones (Main & Secondary) vs Highland Buildings (Chalet, Wonder, Crater Pond)
     for (const cone of cones) {

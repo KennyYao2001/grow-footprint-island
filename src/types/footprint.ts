@@ -177,6 +177,8 @@ export interface FootprintTrip {
   createdAt: number;
   /** Optional timestamp when user pinned this stop to guarantee a prime island showcase slot */
   pinnedAt?: number;
+  /** Permanent physical slot ID on the island (locks position so future trips NEVER shuffle existing models!) */
+  slotId?: string;
 }
 
 export interface BiomeMeta {
@@ -550,3 +552,12 @@ export const TRAIT_META: Record<TravelTrait, TravelTraitMeta> = {
   ocean: { id: "ocean", icon: "🌊", label: "蔚蓝海风", axis: "scenery", color: "#06b6d4" },
   alpine: { id: "alpine", icon: "✨", label: "奇境探索", axis: "scenery", color: "#8b5cf6" },
 };
+
+export const TRAIT_ORDER: TravelTrait[] = [
+  "modern",
+  "nature",
+  "culture",
+  "ocean",
+  "alpine",
+  "culinary",
+];

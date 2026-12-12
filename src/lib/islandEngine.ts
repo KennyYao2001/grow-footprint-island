@@ -11,19 +11,59 @@ import {
 } from "@/types/footprint";
 import { allocateIslandTripSlots, IslandSlotAllocation } from "./islandSlots";
 
+export type TrainTier = "none" | "trolley" | "steam" | "express";
+
+export interface IslandDnaAxes {
+  wilderness: number; // 🏔️ 山野自然 (mountain / forest / nature / alpine)
+  story: number;      // 🎓 人文故事 (heritage / culture / campus / history)
+  urban: number;      // 🌆 都市烟火 (city / modern / culinary)
+  voyage: number;     // ✨ 海风奇遇 (coast / wonder / ocean / multi-city flights)
+}
+
+export type SecretRecipeId =
+  | "national-parks"
+  | "campus-memory"
+  | "globe-trotter"
+  | "festival-wonder"
+  | "ice-and-ocean"
+  | "full-family-kingdom";
+
+export interface IslandRecipeStatus {
+  id: SecretRecipeId;
+  icon: string;
+  name: string;
+  unlocked: boolean;
+  hint: string;
+  rewardLabel: string;
+  progressText: string;
+}
+
 export interface IslandDiversitySummary {
   starRating: 1 | 2 | 3 | 4 | 5;
+  eraStage: 1 | 2 | 3 | 4;
   eraTitle: string;
   eraIcon: string;
+  personalityIcon: string;
+  personalityTitle: string;
+  personalityTagline: string;
   diversityScore: number; // 0..100
-  developmentScore: number; // Animal-Crossing-inspired city/culture/culinary score
-  sceneryScore: number; // Animal-Crossing-inspired nature/ocean/alpine score
+  developmentScore: number; // Legacy summary score
+  sceneryScore: number; // Legacy summary score
+  dnaAxes: IslandDnaAxes;
+  recipes: IslandRecipeStatus[];
   traitsUnlocked: TravelTrait[];
   uniqueAssetKinds: number;
-  /** Tiny-Glade-inspired contextual procedural micro-decor unlocks! */
+  /** Tiny-Glade & EYEZMAZE 4-axis contextual procedural scene evolutions! */
+  trainTier: TrainTier;
   hasWildflowers: boolean;
   hasStreetLamps: boolean;
   hasBeachDetails: boolean;
+  hasFestiveBunting: boolean;
+  hasWaterfallRainbow: boolean;
+  hasPaperPlanes: boolean;
+  hasSkyLanterns: boolean;
+  hasPropellerPlane: boolean;
+  hasMiniUfo: boolean;
   nextMilestoneHint: string;
 }
 
@@ -61,6 +101,7 @@ export interface ComputedIslandState {
   skyMode: "day" | "sunset" | "aurora";
   totalLevel: number;
   maxLevel: number;
+  familyCount: 1 | 2 | 3 | 4;
   uniqueCountryCount: number;
   diversity: IslandDiversitySummary;
 }
@@ -133,6 +174,13 @@ export function computeAnnualIslandState(
     byYear.set(y, list);
   }
 
+  // Always keep the current real calendar year (e.g. 2026) available even when it has 0 trips,
+  // so deleting all trips on the current year leaves a fresh empty island instead of hiding the year!
+  const curRealYear = String(new Date().getFullYear());
+  if (!byYear.has(curRealYear)) {
+    byYear.set(curRealYear, []);
+  }
+
   const sortedYears = Array.from(byYear.keys()).sort((a, b) => {
     const da = a.match(/^demo\s*(\d+)$/i);
     const db = b.match(/^demo\s*(\d+)$/i);
@@ -141,11 +189,6 @@ export function computeAnnualIslandState(
     if (db) return 1;
     return a.localeCompare(b);
   });
-  if (sortedYears.length === 0) {
-    const curYear = String(new Date().getFullYear());
-    sortedYears.push(curYear);
-    byYear.set(curYear, []);
-  }
 
   const availableYears: YearSummary[] = sortedYears.map((y) => ({
     year: y,
@@ -209,13 +252,20 @@ export function computeAnnualIslandState(
       continue;
     }
 
-    // Logical Leveling:
-    // 1. Direct count of trips in this category (going to more cities -> more skyscrapers; more nature -> richer forest!)
-    // 2. Logical partner synergies (only real ecological/trade/cultural pairs currently revealed!)
+    // Balanced 1-to-12 Trip Progression Curve (prevents 6-trip instant MAX!):
+    // - 1 trip: LV.1 (upgrades to LV.2 ONLY when BOTH logical partners are also unlocked — never straight to LV.3!)
+    // - 2 trips: LV.2 (upgrades to LV.3 MAX when at least 1 logical partner is unlocked!)
+    // - 3+ trips: LV.3 MAX
     const [p1, p2] = LOGICAL_PARTNERS[b];
-    const partnerBonus = (revealedSet.has(p1) ? 1 : 0) + (revealedSet.has(p2) ? 1 : 0);
-    const rawLevel = bTrips.length + partnerBonus;
-    const level = Math.min(3, Math.max(1, rawLevel)) as 1 | 2 | 3;
+    const partnerCount = (revealedSet.has(p1) ? 1 : 0) + (revealedSet.has(p2) ? 1 : 0);
+    let level: 1 | 2 | 3 = 1;
+    if (bTrips.length >= 3) {
+      level = 3;
+    } else if (bTrips.length === 2) {
+      level = partnerCount >= 1 ? 3 : 2;
+    } else {
+      level = partnerCount >= 2 ? 2 : 1;
+    }
     const extraCount = Math.max(0, bTrips.length - 1);
 
     biomes[b] = { biome: b, level, extraCount, trips: bTrips };
@@ -224,27 +274,107 @@ export function computeAnnualIslandState(
   const activeCount = BIOME_ORDER.filter((b) => biomes[b].level > 0).length;
   const maxBiomeCount = BIOME_ORDER.filter((b) => biomes[b].level === 3).length;
   const totalLevel = BIOME_ORDER.reduce((s, b) => s + biomes[b].level, 0);
+  const activeTrips = revealedOrder.flatMap((b) => grouped[b]);
+  const activeTripCount = activeTrips.length;
 
-  const countries = new Set(
-    revealedOrder.flatMap((b) => grouped[b]).map((t) => extractCountry(t.location))
-  );
+  const countries = new Set(activeTrips.map((t) => extractCountry(t.location)));
   const uniqueCountryCount = countries.size;
+  const uniqueLocations = new Set(
+    activeTrips.map((t) => (t.location || t.title || "").trim().toLowerCase()).filter(Boolean)
+  );
+  const uniquePlaceCount = uniqueLocations.size;
+
+  // 4 Clear GROW Island Era Stages (gives crisp 4-Act progression from 1 -> 12 trips!)
+  const eraStage: 1 | 2 | 3 | 4 =
+    activeTripCount >= 9 || totalLevel >= 16
+      ? 4
+      : activeTripCount >= 6 || totalLevel >= 10
+      ? 3
+      : activeTripCount >= 3 || totalLevel >= 5
+      ? 2
+      : 1;
+
+  // Family 2 Adults + 2 Kids progression synced directly to the 4 Island Eras!
+  const familyCount: 1 | 2 | 3 | 4 = eraStage;
+
+  // ================= SECRET RECIPES CODEX (EYEZMAZE Discovery Loop!) =================
+  const parkTrips = biomes.mountain.trips.length + biomes.forest.trips.length;
+  const heritageTrips = biomes.heritage.trips.length;
+  const cityWonderLv = biomes.city.level + biomes.wonder.level;
+
+  const recipes: IslandRecipeStatus[] = [
+    {
+      id: "national-parks",
+      icon: "🏔️",
+      name: "国家公园收藏家",
+      unlocked: parkTrips >= 3,
+      hint: "在山川与生态区累计记录 3 处自然秘境",
+      rewardLabel: "解锁高地瀑布 + 七彩彩虹拱",
+      progressText: `${Math.min(3, parkTrips)}/3`,
+    },
+    {
+      id: "campus-memory",
+      icon: "🎓",
+      name: "青春与人文巡礼",
+      unlocked: heritageTrips >= 2,
+      hint: "在古迹人文区留下至少 2 处校园或人文记忆",
+      rewardLabel: "解锁庆典彩旗 + 纸飞机与夜景许愿灯",
+      progressText: `${Math.min(2, heritageTrips)}/2`,
+    },
+    {
+      id: "globe-trotter",
+      icon: "🌍",
+      name: "跨城飞行家",
+      unlocked: uniqueCountryCount >= 2 || uniquePlaceCount >= 3,
+      hint: "足迹跨越 ≥ 3 座城市或 ≥ 2 个国家",
+      rewardLabel: "解锁高空复古螺旋桨小飞机绕岛巡航",
+      progressText: uniqueCountryCount >= 2 ? `${uniqueCountryCount}国` : `${Math.min(3, uniquePlaceCount)}/3城`,
+    },
+    {
+      id: "festival-wonder",
+      icon: "🏆",
+      name: "盛事与奇观见证者",
+      unlocked: biomes.city.level >= 2 && biomes.wonder.level >= 2,
+      hint: "将都市烟火与奇观梦境双双升至 LV.2",
+      rewardLabel: "解锁屋顶极光露天影院",
+      progressText: `LV.${Math.min(4, cityWonderLv)}/4`,
+    },
+    {
+      id: "ice-and-ocean",
+      icon: "🌊",
+      name: "山海交响曲",
+      unlocked: biomes.mountain.level >= 2 && biomes.coast.level >= 2,
+      hint: "将山川地貌与滨水港湾双双升至 LV.2",
+      rewardLabel: "解锁椰子冰川滑道机关",
+      progressText: `${biomes.mountain.level >= 2 ? 1 : 0}+${biomes.coast.level >= 2 ? 1 : 0}/2`,
+    },
+    {
+      id: "full-family-kingdom",
+      icon: "👨‍👩‍👧‍👦",
+      name: "四口奇旅王国",
+      unlocked: activeCount >= 6 && (totalLevel >= 16 || activeTripCount >= 10),
+      hint: "点亮全部 6 大地貌，且年度成长达 LV.16（或记录 10 站）",
+      rewardLabel: "一家四口满员齐聚 + 6/6 全满解锁萌版小 UFO",
+      progressText: `LV.${Math.min(16, totalLevel)}/16`,
+    },
+  ];
+  const unlockedRecipeSet = new Set(recipes.filter((r) => r.unlocked).map((r) => r.id));
 
   // ================= CROSS-BIOME CHEMICAL REACTION COMBOS =================
   const combos: ComboId[] = [];
-  if (biomes.mountain.level >= 2 && biomes.coast.level >= 2) {
+  if (unlockedRecipeSet.has("ice-and-ocean")) {
     combos.push("ice-coconut-slide");
   }
   if (biomes.heritage.level >= 2 && biomes.coast.level >= 2) {
     combos.push("lantern-jellyfish");
   }
-  if (biomes.city.level >= 2 && biomes.wonder.level >= 2) {
+  if (unlockedRecipeSet.has("festival-wonder")) {
     combos.push("rooftop-aurora-cinema");
   }
-  if (maxBiomeCount >= 3) {
+  if (maxBiomeCount >= 2 && eraStage >= 3) {
     combos.push("film-coaster");
   }
-  if (uniqueCountryCount >= 2 && activeCount >= 2) {
+  if (unlockedRecipeSet.has("globe-trotter") && activeCount >= 2) {
     combos.push("suitcase-airdrop");
   }
 
@@ -252,61 +382,45 @@ export function computeAnnualIslandState(
   let secretEnding: SecretEndingId | null = null;
   if (endingOverride) {
     secretEnding = endingOverride;
-  } else if (activeCount >= 4 && totalLevel >= 11) {
+  } else if (eraStage >= 3 && activeCount >= 4) {
     const natureChillScore =
       biomes.coast.trips.length + biomes.forest.trips.length;
     const wonderScore =
       biomes.wonder.trips.length + biomes.mountain.trips.length;
-    const activeTripsCount = revealedOrder.reduce(
-      (s, b) => s + grouped[b].length,
-      0
-    );
 
-    if (maxBiomeCount >= 6 && combos.length >= 3) {
-      // Grand slam year -> Photo Hot-Air Balloon floating to next year's island!
+    if (unlockedRecipeSet.has("full-family-kingdom") && combos.length >= 3) {
       secretEnding = "next-year-balloon";
-    } else if (activeTripsCount >= 6 || biomes.city.level >= 3 && wonderScore <= 2) {
-      // High-density / urban adventurer year -> Annual Time Capsule Rocket!
+    } else if (activeTripCount >= 8 || (biomes.city.level >= 3 && wonderScore <= 2)) {
       secretEnding = "time-capsule-rocket";
     } else if (wonderScore >= 2 && biomes.wonder.level >= 2) {
-      // Aurora/Mountain wonder seeker year -> Alien UFO Tourists!
       secretEnding = "ufo-tourists";
     } else if (natureChillScore >= 2) {
-      // Slow healing coast & forest year -> Cloud Whale & Soap Bubbles!
       secretEnding = "cloud-whale";
     } else {
       secretEnding = "next-year-balloon";
     }
   }
 
-  const hasTrain =
-    (biomes.city.level > 0 && biomes.heritage.level > 0) ||
-    combos.includes("film-coaster") ||
-    activeCount >= 4;
-  const hasTrainTunnel = hasTrain && biomes.mountain.level >= 2;
+  // 4-Act Visual Infrastructure Evolution (visible stage-by-stage growth during ▶ replay!)
   const hasWaterfall =
-    biomes.mountain.level >= 3 ||
-    (biomes.mountain.level >= 2 && biomes.forest.level >= 2);
+    unlockedRecipeSet.has("national-parks") || biomes.mountain.level >= 3;
   const hasHotAirBalloon =
-    biomes.forest.level >= 3 ||
-    secretEnding === "next-year-balloon" ||
-    tripsOnIsland.length >= 5;
+    eraStage >= 2 && (biomes.forest.level >= 2 || activeTripCount >= 4 || secretEnding === "next-year-balloon");
 
   let skyMode: "day" | "sunset" | "aurora" = "day";
-  if (biomes.wonder.level >= 2 || secretEnding === "ufo-tourists") {
+  if (biomes.wonder.level >= 3 || secretEnding === "ufo-tourists") {
     skyMode = "aurora";
-  } else if (activeCount >= 4) {
+  } else if (eraStage >= 3) {
     skyMode = "sunset";
   }
 
-  // ================= DIVERSITY-AWARE ERA & CONTEXTUAL DECOR ENGINE =================
-  // Inspired by Animal Crossing (Development vs Scenery balance + anti-spam diversity),
-  // Tiny Glade (context-sensitive procedural micro-decor), and GROW Island (clear Eras)!
-  const activeTrips = revealedOrder.flatMap((b) => grouped[b]);
+  // ================= 4-DIMENSION TRAVEL DNA & DYNAMIC PERSONALITY ENGINE =================
   const traitSet = new Set<TravelTrait>();
   const assetKindSet = new Set<string>();
-  let developmentPts = 0;
-  let sceneryPts = 0;
+  let wildernessRaw = 0;
+  let storyRaw = 0;
+  let urbanRaw = 0;
+  let voyageRaw = 0;
 
   for (const tr of activeTrips) {
     const trait = inferTraitForTrip(tr);
@@ -314,75 +428,164 @@ export function computeAnnualIslandState(
     const kindKey = tr.customAsset?.kind || tr.landmarkSprite || tr.biome;
     assetKindSet.add(kindKey);
 
-    if (TRAIT_META[trait].axis === "development") {
-      developmentPts += 20;
+    // Weighted contribution across the 4 expressive travel DNA axes (scaled so 4+ focused trips reach 100%)
+    if (tr.biome === "mountain" || tr.biome === "forest") wildernessRaw += 22;
+    if (trait === "nature" || trait === "alpine") wildernessRaw += 10;
+
+    if (tr.biome === "heritage") storyRaw += 24;
+    if (trait === "culture") storyRaw += 12;
+
+    if (tr.biome === "city") urbanRaw += 24;
+    if (trait === "modern" || trait === "culinary") urbanRaw += 12;
+
+    if (tr.biome === "coast" || tr.biome === "wonder") voyageRaw += 22;
+    if (trait === "ocean") voyageRaw += 10;
+  }
+
+  const dnaAxes: IslandDnaAxes = {
+    wilderness: Math.min(100, wildernessRaw),
+    story: Math.min(100, storyRaw),
+    urban: Math.min(100, urbanRaw),
+    voyage: Math.min(100, voyageRaw + Math.min(20, Math.max(0, uniquePlaceCount - 1) * 5)),
+  };
+
+  const traitsUnlocked = Array.from(traitSet);
+  const unlockedRecipeCount = unlockedRecipeSet.size;
+
+  const diversityScore = Math.min(
+    100,
+    activeCount * 8 +
+      traitsUnlocked.length * 6 +
+      unlockedRecipeCount * 5 +
+      Math.min(6, assetKindSet.size) * 3
+  );
+
+  // Preserve summary scores for any legacy consumer
+  const developmentScore = Math.min(100, Math.round((dnaAxes.story + dnaAxes.urban) / 2));
+  const sceneryScore = Math.min(100, Math.round((dnaAxes.wilderness + dnaAxes.voyage) / 2));
+
+  // Dynamic Annual Personality Archetype reflecting THIS year's true travel character!
+  let personalityIcon = "🌱";
+  let personalityTitle = "秘境启程岛";
+  let personalityTagline = "种下第一批旅行照片，唤醒你的年度专属岛屿性格";
+
+  if (activeTripCount > 0) {
+    const minAxis = Math.min(dnaAxes.wilderness, dnaAxes.story, dnaAxes.urban, dnaAxes.voyage);
+    const maxAxis = Math.max(dnaAxes.wilderness, dnaAxes.story, dnaAxes.urban, dnaAxes.voyage);
+    if (unlockedRecipeSet.has("full-family-kingdom") || (activeTripCount >= 9 && minAxis >= 45)) {
+      personalityIcon = "👑";
+      personalityTitle = "全能大满贯奇旅岛";
+      personalityTagline = "山野、人文、都市与海风奇遇四维齐放的梦想之年";
+    } else if (dnaAxes.wilderness === maxAxis && dnaAxes.wilderness >= 45) {
+      personalityIcon = "🏔️";
+      personalityTitle = dnaAxes.story >= 45 ? "山野与人文巡礼岛" : "荒野自然探险岛";
+      personalityTagline =
+        dnaAxes.story >= 45
+          ? "既有国家公园的壮阔雪山旷野，又藏着珍贵的校园与人文时光"
+          : "热爱山川、国家公园与自然旷野的自由灵魂";
+    } else if (dnaAxes.story === maxAxis && dnaAxes.story >= 40) {
+      personalityIcon = "🎓";
+      personalityTitle = "时光纪念馆之岛";
+      personalityTagline = "把校园青春、古建光影与难忘记忆珍藏在立体微缩世界";
+    } else if (dnaAxes.urban === maxAxis && dnaAxes.urban >= 40) {
+      personalityIcon = "🌆";
+      personalityTitle = "摩登烟火都会岛";
+      personalityTagline = "穿梭霓虹天际线与人间烟火的活力都市收藏家";
+    } else if (dnaAxes.voyage === maxAxis && dnaAxes.voyage >= 40) {
+      personalityIcon = "🏆";
+      personalityTitle = "海风与盛事奇遇岛";
+      personalityTagline = "追逐阳光海湾、世界盛事与未知奇观的环球玩家";
     } else {
-      sceneryPts += 20;
+      personalityIcon = "🧭";
+      personalityTitle = "自由漫游成长岛";
+      personalityTagline = "每一张新足迹都在悄悄塑造这座岛的独一无二性格";
     }
   }
 
-  // Reward spread across biomes, traits, countries, and unique 3D landmark shapes (0..100)
-  const traitsUnlocked = Array.from(traitSet);
-  const diversityScore = Math.min(
-    100,
-    activeCount * 9 +
-      traitsUnlocked.length * 8 +
-      Math.min(5, uniqueCountryCount) * 4 +
-      Math.min(6, assetKindSet.size) * 4
-  );
-
-  // Balance bonus: Animal Crossing style — high star ratings reward BOTH Development & Scenery!
-  const developmentScore = Math.min(100, developmentPts + biomes.city.level * 10 + biomes.heritage.level * 8);
-  const sceneryScore = Math.min(
-    100,
-    sceneryPts + biomes.forest.level * 9 + biomes.mountain.level * 8 + biomes.coast.level * 8
-  );
-
+  // Star Rating & 4-Act Era Title (5★ now genuinely earned around 9-12 trips / LV.16+!)
   let starRating: 1 | 2 | 3 | 4 | 5 = 1;
-  let eraTitle = "秘境荒岛";
+  let eraTitle = "初登荒岛";
   let eraIcon = "🌱";
-  let nextMilestoneHint = "导入第 2 处不同风格的足迹，点亮环岛风貌！";
+  let nextMilestoneHint = "导入第 3 处足迹进入「🏕️ 旅人营地」，迎来第 2 位伙伴与野花路灯！";
 
-  if (diversityScore >= 85 && activeCount >= 5 && developmentScore >= 40 && sceneryScore >= 40) {
+  if (eraStage === 4 && unlockedRecipeCount >= 4) {
     starRating = 5;
-    eraTitle = "满星奇旅岛";
+    eraTitle = "奇旅王国";
     eraIcon = "👑";
-    nextMilestoneHint = "已达成五星人文与自然双全岛！继续添加新地标可解锁双位同区陈列~";
-  } else if (diversityScore >= 65 && activeCount >= 4) {
-    starRating = 4;
-    eraTitle = "环球奇遇岛";
-    eraIcon = "✨";
     nextMilestoneHint =
-      developmentScore < 40
-        ? "再添 1 处城市/古建/烟火地标，达成五星人文自然双全！"
-        : sceneryScore < 40
-        ? "再添 1 处自然/雪山/海滨足迹，达成五星人文自然双全！"
-        : "再点亮 1 块新地貌区即可晋升五星「满星奇旅岛」！";
-  } else if (diversityScore >= 42 && activeCount >= 3) {
-    starRating = 3;
-    eraTitle = "环岛观光镇";
+      totalLevel < 18
+        ? `已达成五星奇旅王国（当前 LV.${totalLevel}/18）！继续补齐剩余地标冲刺满级 LV.18/18~`
+        : "已达成终极 LV.18/18 五星奇旅王国！所有地貌与四口之家全部齐聚！";
+  } else if (eraStage >= 3 && activeCount >= 4) {
+    starRating = 4;
+    eraTitle = "环岛小镇";
     eraIcon = "🚂";
-    nextMilestoneHint = "探索第 4 类地貌或新国家足迹，升级四星「环球奇遇岛」并解锁更多联动！";
-  } else if (activeCount >= 2 || activeTrips.length >= 2) {
+    const needTrips = Math.max(0, 9 - activeTripCount);
+    const needLv = Math.max(0, 16 - totalLevel);
+    nextMilestoneHint =
+      needTrips > 0 && needLv > 0
+        ? `再添 ${Math.min(needTrips, needLv)} 处足迹（或升级至 LV.16）即可晋升五星「👑 奇旅王国」，迎来第 4 位家庭成员！`
+        : "再解锁 1 个隐藏配方即可晋升五星「👑 奇旅王国」！";
+  } else if (eraStage >= 2 && activeCount >= 3) {
+    starRating = 3;
+    eraTitle = "旅人营地";
+    eraIcon = "🏕️";
+    nextMilestoneHint = `还差 ${Math.max(1, 6 - activeTripCount)} 站即可进入「🚂 环岛小镇」，铺通蒸汽小火车并迎来第 3 位伙伴！`;
+  } else if (activeTripCount >= 2) {
     starRating = 2;
-    eraTitle = "海风小村";
-    eraIcon = "🏡";
-    nextMilestoneHint = "点亮第 3 块地貌区即可通车环岛蒸汽小火车，晋升三星观光镇！";
+    eraTitle = eraStage >= 2 ? "旅人营地" : "海风小村";
+    eraIcon = eraStage >= 2 ? "🏕️" : "🏡";
+    nextMilestoneHint =
+      eraStage >= 2
+        ? "探索第 3 类不同地貌即可升至三星营地，准备迎接环岛小火车！"
+        : "再记录 1 处足迹即可进入「🏕️ 旅人营地」，点亮野花路灯并迎来第 2 位伙伴！";
   }
+
+  // 3-Stage Rail Transport Evolution (EYEZMAZE Blue Trolley -> Classic Steam -> Neon Bullet Express!)
+  let trainTier: TrainTier = "none";
+  if (eraStage >= 4 && dnaAxes.urban >= 80) {
+    trainTier = "express";
+  } else if (eraStage >= 3 || combos.includes("film-coaster")) {
+    trainTier = "steam";
+  } else if (eraStage >= 2) {
+    trainTier = "trolley";
+  }
+  const hasTrain = trainTier !== "none";
+  const hasTrainTunnel = hasTrain && biomes.mountain.level >= 2;
+
+  const hasWaterfallRainbow =
+    hasWaterfall && (dnaAxes.wilderness >= 85 || unlockedRecipeSet.has("national-parks"));
+  const hasPaperPlanes = dnaAxes.story >= 70 || unlockedRecipeSet.has("campus-memory");
+  const hasSkyLanterns = hasPaperPlanes;
+  const hasPropellerPlane = dnaAxes.voyage >= 70 || unlockedRecipeSet.has("globe-trotter");
+  const hasMiniUfo = unlockedRecipeCount >= recipes.length || totalLevel >= 18;
 
   const diversity: IslandDiversitySummary = {
     starRating,
+    eraStage,
     eraTitle,
     eraIcon,
+    personalityIcon,
+    personalityTitle,
+    personalityTagline,
     diversityScore,
     developmentScore,
     sceneryScore,
+    dnaAxes,
+    recipes,
     traitsUnlocked,
     uniqueAssetKinds: assetKindSet.size,
-    // Tiny Glade style contextual micro-decorations (clean, zero clutter!)
-    hasWildflowers: sceneryScore >= 35 || biomes.forest.level >= 2,
-    hasStreetLamps: developmentScore >= 35 || biomes.city.level >= 2 || biomes.heritage.level >= 2,
-    hasBeachDetails: biomes.coast.level >= 2 || traitsUnlocked.includes("ocean"),
+    // 4-Act + 4-DNA EYEZMAZE contextual scene evolutions!
+    trainTier,
+    hasWildflowers: eraStage >= 2 || biomes.forest.level >= 2,
+    hasStreetLamps: eraStage >= 2 || biomes.city.level >= 2 || biomes.heritage.level >= 2,
+    hasBeachDetails: biomes.coast.level >= 1 || traitsUnlocked.includes("ocean"),
+    hasFestiveBunting: unlockedRecipeSet.has("campus-memory") || eraStage >= 4,
+    hasWaterfallRainbow,
+    hasPaperPlanes,
+    hasSkyLanterns,
+    hasPropellerPlane,
+    hasMiniUfo,
     nextMilestoneHint,
   };
 
@@ -402,6 +605,7 @@ export function computeAnnualIslandState(
     skyMode,
     totalLevel,
     maxLevel: 18,
+    familyCount,
     uniqueCountryCount,
     diversity,
   };

@@ -17,7 +17,7 @@ import {
   SecretEndingId,
   TRAIT_META,
 } from "@/types/footprint";
-import { computeAnnualIslandState, extractYear } from "@/lib/islandEngine";
+import { computeAnnualIslandState, extractYear, TrainTier } from "@/lib/islandEngine";
 import { growSound } from "@/lib/soundFx";
 import GrowIsland3D, { SkyMode } from "./GrowIsland3D";
 import TripPhotoPanel from "./TripPhotoPanel";
@@ -82,8 +82,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
 
   const [skyOverride, setSkyOverride] = useState<SkyMode>("day");
   const [archetypeOverride, setArchetypeOverride] = useState<IslandArchetype | null>(null);
+  const [trainTierOverride, setTrainTierOverride] = useState<TrainTier | null>(null);
   const [dnaOpen, setDnaOpen] = useState(false);
-  const [dnaTab, setDnaTab] = useState<"dna" | "passport">("dna");
+  const [dnaTab, setDnaTab] = useState<"dna" | "recipes" | "passport">("dna");
   const [confirmStampDeleteId, setConfirmStampDeleteId] = useState<string | null>(null);
   const [resetCamTrigger, setResetCamTrigger] = useState(0);
 
@@ -150,7 +151,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     };
 
     pollAntigravitySync();
-    const timer = window.setInterval(pollAntigravitySync, 2600);
+    const timer = window.setInterval(pollAntigravitySync, 5000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -330,25 +331,34 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     }
   };
 
-  // Chronological Per-Model Build Playback: Hero Onky builds each 3D model 1-by-1 in travel-date order!
+  // 4-Act Chronological Evolution Replay: Hero Onky builds each 3D model 1-by-1 in travel-date order,
+  // visibly evolving across 4 Island Eras and celebrating every Secret Recipe unlock!
   const handleAutoPlay = () => {
     clearTimers();
     setActiveCombo(null);
     setActiveEnding(null);
+    setTrainTierOverride(null);
     setPhotoOpen(false);
     setPlaybackOrder(null);
 
-    const fullIsland = computeAnnualIslandState(trips, island.year);
+    const fullIsland = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride);
     const chronoTrips = fullIsland.tripsOnIsland;
     if (chronoTrips.length === 0) return;
 
     setPlaybackTripIds([]);
     setSelectedBiome(null);
     setSelectedTripId(null);
-    showWhisper(`🎬 正按旅行时间线重播「${island.year} 岛」的 ${chronoTrips.length} 座 3D 足迹模型...`, 6000);
+    showWhisper(`🎬 正按时间线重播「${island.year} 岛」四幕演化历程（共 ${chronoTrips.length} 站）...`, 6000);
+
+    const ERA_FANFARE_MSG: Record<number, string> = {
+      2: "🏕️ 时代进化！迈入「旅人营地」— 迎来第 2 位伙伴、野花草坪与温暖路灯！",
+      3: "🚂 时代进化！迈入「环岛小镇」— 蒸汽小火车通车、迎来第一位宝宝！",
+      4: "👑 时代进化！达成「奇旅王国」— 一家四口齐聚，全岛进入庆典盛景！",
+    };
 
     chronoTrips.forEach((trip, stepIdx) => {
       const tid = window.setTimeout(() => {
+        const prevIds = chronoTrips.slice(0, stepIdx).map((t) => t.id);
         const nextIds = chronoTrips.slice(0, stepIdx + 1).map((t) => t.id);
         setPlaybackTripIds(nextIds);
         setSelectedBiome(trip.biome);
@@ -357,26 +367,50 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         growSound.playPop();
         const bm = getBiomeDisplayMeta(trip.biome, island.archetype);
         showWhisper(
-          `📅 ${trip.date} · 第 ${stepIdx + 1}/${chronoTrips.length} 站：小人正在建造「${trip.title}」(${bm.icon} ${trip.location})`,
+          `📅 ${trip.date} · 第 ${stepIdx + 1}/${chronoTrips.length} 站：建造「${trip.title}」(${bm.icon} ${trip.location})`,
           3400
         );
 
         const levelTid = window.setTimeout(() => {
+          const prevState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, prevIds);
           const nextState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, nextIds);
-          if (nextState.biomes[trip.biome].level === 3) growSound.playMaxFanfare();
-          else growSound.playLevelUp();
-        }, 360);
+
+          const newlyUnlockedRecipe = nextState.diversity.recipes.find(
+            (r) =>
+              r.unlocked &&
+              !prevState.diversity.recipes.some((pr) => pr.id === r.id && pr.unlocked)
+          );
+          const eraUp = nextState.diversity.eraStage > prevState.diversity.eraStage;
+
+          if (eraUp && ERA_FANFARE_MSG[nextState.diversity.eraStage]) {
+            growSound.playMaxFanfare();
+            showWhisper(ERA_FANFARE_MSG[nextState.diversity.eraStage], 3800);
+          } else if (newlyUnlockedRecipe) {
+            growSound.playMaxFanfare();
+            showWhisper(
+              `🧩 隐藏配方解锁！「${newlyUnlockedRecipe.icon} ${newlyUnlockedRecipe.name}」— ${newlyUnlockedRecipe.rewardLabel}`,
+              3800
+            );
+          } else if (nextState.biomes[trip.biome].level === 3 && prevState.biomes[trip.biome].level < 3) {
+            growSound.playMaxFanfare();
+          } else {
+            growSound.playLevelUp();
+          }
+        }, 420);
         timersRef.current.push(levelTid);
 
         if (stepIdx === chronoTrips.length - 1) {
           const endTid = window.setTimeout(() => {
             setPlaybackTripIds(null);
             growSound.playMaxFanfare();
-            showWhisper(`🎉 ${island.year} 岛全部 ${chronoTrips.length} 座时间线模型建造完成！点击任意模型查看原图`, 4500);
-          }, 1250);
+            showWhisper(
+              `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」演化完成！LV.${fullIsland.totalLevel}/${fullIsland.maxLevel}`,
+              5000
+            );
+          }, 1450);
           timersRef.current.push(endTid);
         }
-      }, 350 + stepIdx * 1550);
+      }, 350 + stepIdx * 1750);
       timersRef.current.push(tid);
     });
   };
@@ -385,6 +419,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     clearTimers();
     setActiveCombo(null);
     setActiveEnding(null);
+    setTrainTierOverride(null);
     setPhotoOpen(false);
     growSound.playPop();
     setPlaybackOrder([]);
@@ -597,6 +632,32 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     );
   };
 
+  const handleUpdateTrip = async (id: string, updates: Partial<FootprintTrip>) => {
+    if (IS_PUBLIC_MODE) return;
+    const res = await fetch("/api/trips", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, updates }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || "保存失败");
+    }
+    const data = await res.json();
+    const nextTrips = (data.trips || []) as FootprintTrip[];
+    const savedTrip = data.trip as FootprintTrip | undefined;
+    tripsSigRef.current = JSON.stringify(nextTrips);
+    setTrips(nextTrips);
+    if (savedTrip) {
+      const nextYear = extractYear(savedTrip);
+      if (nextYear !== selectedYear) setSelectedYear(nextYear);
+      setSelectedBiome(savedTrip.biome);
+      setSelectedTripId(savedTrip.id);
+    }
+    growSound.playLevelUp();
+    showWhisper(`✏️ 已保存「${savedTrip?.title || updates.title || "该足迹"}」的修改！`, 3400);
+  };
+
   const handleDeleteTrip = async (id: string) => {
     if (IS_PUBLIC_MODE) return;
     const doomed = trips.find((t) => t.id === id);
@@ -647,6 +708,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           activeCombo={activeCombo}
           activeEnding={activeEnding}
           skyOverride={skyOverride}
+          trainTierOverride={trainTierOverride}
           hybridMode={true}
           resetTrigger={resetCamTrigger}
           captureSnapshotRef={captureSnapshotRef}
@@ -712,25 +774,39 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           </button>
         </div>
 
-        {/* Classic EYEZMAZE Cream & Ink Island DNA + 8-World Switcher + Travel Passport Stamp Book */}
+        {/* Classic EYEZMAZE Cream & Ink Island DNA + Secret Recipes Codex + Travel Passport Stamp Book */}
         {dnaOpen && (
-          <div className="w-[344px] max-w-[calc(100vw-2rem)] rounded-3xl bg-[#fffef7] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_6px_0_#2b1f16] p-4 space-y-3.5 animate-in fade-in slide-in-from-top-2 duration-150">
-            {/* Compact 2-Tab Header: Island DNA vs. Travel Passport Stamp Book */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 bg-[#f4eedd] p-1 rounded-2xl border border-[#dfd3bc]">
+          <div className="w-[372px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5.5rem)] overflow-y-auto rounded-3xl bg-[#fffef7] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_6px_0_#2b1f16] p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
+            {/* Compact 3-Tab Header: Island DNA vs. Secret Recipes vs. Travel Passport Stamp Book */}
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="inline-flex items-center gap-0.5 bg-[#f4eedd] p-1 rounded-2xl border border-[#dfd3bc]">
                 <button
                   type="button"
                   onClick={() => {
                     setDnaTab("dna");
                     growSound.playPop();
                   }}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${
+                  className={`px-2 py-1 rounded-xl text-[11px] font-extrabold transition ${
                     dnaTab === "dna"
                       ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
                       : "text-[#6d5947] hover:text-[#2b1f16]"
                   }`}
                 >
-                  🏝️ 岛屿与世界
+                  🏝️ 岛屿DNA
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDnaTab("recipes");
+                    growSound.playPop();
+                  }}
+                  className={`px-2 py-1 rounded-xl text-[11px] font-extrabold transition ${
+                    dnaTab === "recipes"
+                      ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                      : "text-[#6d5947] hover:text-[#2b1f16]"
+                  }`}
+                >
+                  🧩 配方 ({island.diversity.recipes.filter((r) => r.unlocked).length}/{island.diversity.recipes.length})
                 </button>
                 <button
                   type="button"
@@ -738,13 +814,13 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                     setDnaTab("passport");
                     growSound.playPop();
                   }}
-                  className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${
+                  className={`px-2 py-1 rounded-xl text-[11px] font-extrabold transition ${
                     dnaTab === "passport"
                       ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
                       : "text-[#6d5947] hover:text-[#2b1f16]"
                   }`}
                 >
-                  🛂 护照印章 ({trips.length})
+                  🛂 印章 ({trips.length})
                 </button>
               </div>
               <button
@@ -756,7 +832,69 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               </button>
             </div>
 
-            {dnaTab === "passport" ? (
+            {dnaTab === "recipes" ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between bg-[#f8f3e6] rounded-2xl px-3 py-2 border border-dashed border-[#c7b392]">
+                  <div>
+                    <div className="text-xs font-extrabold text-[#2b1f16]">
+                      🧩 EYEZMAZE 隐藏配方图鉴
+                    </div>
+                    <div className="text-[10px] text-[#6d5947] mt-0.5">
+                      点亮不同组合解锁专属称谓、烟火与岛屿 3D 装饰
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-[#ffe44d] border border-[#2b1f16] text-[10px] font-mono font-extrabold shrink-0">
+                    {island.diversity.recipes.filter((r) => r.unlocked).length}/{island.diversity.recipes.length}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 max-h-[350px] overflow-y-auto pr-0.5">
+                  {island.diversity.recipes.map((recipe) => (
+                    <div
+                      key={recipe.id}
+                      className={`rounded-2xl p-2.5 border-2 transition ${
+                        recipe.unlocked
+                          ? "bg-gradient-to-r from-[#fff9dc] to-[#fffef7] border-[#2b1f16] shadow-[0_2px_0_#2b1f16]"
+                          : "bg-[#f8f5ec] border-dashed border-[#cfc2ab] text-[#6d5947]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm shrink-0">
+                            {recipe.unlocked ? recipe.icon : "🔒"}
+                          </span>
+                          <span
+                            className={`text-xs font-extrabold truncate ${
+                              recipe.unlocked ? "text-[#2b1f16]" : "text-[#7a6855]"
+                            }`}
+                          >
+                            {recipe.unlocked ? recipe.name : "??? 神秘配方"}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold shrink-0 border ${
+                            recipe.unlocked
+                              ? "bg-[#9be632] text-[#1c3405] border-[#2b1f16]"
+                              : "bg-white text-[#7a6855] border-[#d3c5ad]"
+                          }`}
+                        >
+                          {recipe.unlocked ? "✅ 已解锁" : recipe.progressText}
+                        </span>
+                      </div>
+                      <div className="text-[10px] mt-1 leading-relaxed">
+                        {recipe.unlocked ? (
+                          <span className="text-[#8a4b08] font-semibold">
+                            🎁 {recipe.rewardLabel}
+                          </span>
+                        ) : (
+                          <span className="text-[#7c6a58]">💡 线索：{recipe.hint}</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : dnaTab === "passport" ? (
               <div className="space-y-3">
                 <div className="flex items-center justify-between bg-[#f8f3e6] rounded-2xl px-3 py-2 border border-dashed border-[#c7b392]">
                   <div>
@@ -869,17 +1007,24 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               </div>
             ) : (
               <>
-            {/* Era Rating & Diversity Score */}
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-base">{island.diversity.eraIcon}</span>
-                  <span className="text-sm font-extrabold">{island.diversity.eraTitle}</span>
-                  <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]">
-                    多样性 {island.diversity.diversityScore}
+            {/* Dynamic Annual Personality Title & Diversity Star Rating */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-base shrink-0">{island.diversity.personalityIcon}</span>
+                  <span className="text-sm font-extrabold truncate">
+                    {island.diversity.personalityTitle}
                   </span>
                 </div>
-                <div className="flex items-center gap-0.5 mt-1 text-amber-500">
+                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16] shrink-0">
+                  多样性 {island.diversity.diversityScore}
+                </span>
+              </div>
+              <div className="text-[11px] text-[#6d5947] leading-snug">
+                {island.diversity.personalityTagline}
+              </div>
+              <div className="flex items-center justify-between pt-0.5">
+                <div className="flex items-center gap-0.5 text-amber-500">
                   {[1, 2, 3, 4, 5].map((s) => (
                     <Star
                       key={s}
@@ -892,34 +1037,163 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                     {island.diversity.uniqueAssetKinds} 类专属地标
                   </span>
                 </div>
+                <span className="text-[10px] font-mono font-bold text-[#8a5a18] bg-[#fff5cc] px-2 py-0.5 rounded-full border border-[#e6be4c]">
+                  👨‍👩‍👧‍👦 岛民 {island.familyCount}/4
+                </span>
               </div>
             </div>
 
-            {/* Development vs Scenery Balance */}
+            {/* 4-Act Island Era Evolution Strip */}
+            <div className="grid grid-cols-4 gap-1 bg-[#f8f3e6] rounded-2xl p-1.5 border border-[#dfd3bc]">
+              {(
+                [
+                  { stage: 1, icon: "🌱", label: "荒岛" },
+                  { stage: 2, icon: "🏕️", label: "营地" },
+                  { stage: 3, icon: "🚂", label: "小镇" },
+                  { stage: 4, icon: "👑", label: "王国" },
+                ] as const
+              ).map((item) => {
+                const reached = island.diversity.eraStage >= item.stage;
+                const current = island.diversity.eraStage === item.stage;
+                return (
+                  <div
+                    key={item.stage}
+                    className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-extrabold transition ${
+                      current
+                        ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16] shadow-[0_1.5px_0_#2b1f16]"
+                        : reached
+                        ? "bg-[#e7f7c8] text-[#2d4d0a] border border-[#a8d85c]"
+                        : "text-[#9c8c78]"
+                    }`}
+                  >
+                    <span className="text-xs leading-none">{item.icon}</span>
+                    <span className="mt-0.5">{item.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 4-Dimension Travel DNA Bars */}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2 bg-[#f8f3e6] rounded-2xl p-2.5 border border-[#dfd3bc]">
+              {(
+                [
+                  {
+                    key: "wilderness",
+                    label: "🏔️ 山野自然",
+                    val: island.diversity.dnaAxes.wilderness,
+                    text: "text-[#15803d]",
+                    bar: "from-[#84cc16] to-[#16a34a]",
+                  },
+                  {
+                    key: "story",
+                    label: "🎓 人文故事",
+                    val: island.diversity.dnaAxes.story,
+                    text: "text-[#b45309]",
+                    bar: "from-[#fbbf24] to-[#d97706]",
+                  },
+                  {
+                    key: "urban",
+                    label: "🌆 都市烟火",
+                    val: island.diversity.dnaAxes.urban,
+                    text: "text-[#e11d48]",
+                    bar: "from-[#fb7185] to-[#e11d48]",
+                  },
+                  {
+                    key: "voyage",
+                    label: "✨ 海风奇遇",
+                    val: island.diversity.dnaAxes.voyage,
+                    text: "text-[#0284c7]",
+                    bar: "from-[#38bdf8] to-[#6366f1]",
+                  },
+                ] as const
+              ).map((axis) => (
+                <div key={axis.key} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span>{axis.label}</span>
+                    <span className={`font-mono ${axis.text}`}>{axis.val}%</span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-white border border-[#2b1f16]/25 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${axis.bar} transition-all duration-500`}
+                      style={{ width: `${axis.val}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* 3D Scene Evolutions & 3-Stage Rail Transport Selector */}
             <div className="space-y-2 bg-[#f8f3e6] rounded-2xl p-2.5 border border-[#dfd3bc]">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span>🏙️ 繁华建设（都市 · 古迹 · 美食）</span>
-                  <span className="font-mono text-[#d9531e]">{island.diversity.developmentScore}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-white border border-[#2b1f16]/30 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#ff9f1c] to-[#ef4444] transition-all duration-500"
-                    style={{ width: `${island.diversity.developmentScore}%` }}
-                  />
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#2b1f16]">
+                  🚂 环岛交通形态（随时代 & 都市 DNA 进化）
+                </span>
+                {trainTierOverride && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrainTierOverride(null);
+                      growSound.playPop();
+                      showWhisper("✨ 已恢复按时代与都市 DNA 自动进化环岛交通", 2800);
+                    }}
+                    className="text-[10px] font-bold text-[#0c68cf] hover:underline shrink-0"
+                  >
+                    自动
+                  </button>
+                )}
               </div>
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span>🌿 自然秘境（森林 · 海岸 · 雪岭）</span>
-                  <span className="font-mono text-[#16a34a]">{island.diversity.sceneryScore}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-white border border-[#2b1f16]/30 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#8cd61e] to-[#06b6d4] transition-all duration-500"
-                    style={{ width: `${island.diversity.sceneryScore}%` }}
-                  />
-                </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: "trolley", icon: "🚙", label: "小蓝车" },
+                    { id: "steam", icon: "🚂", label: "蒸汽火车" },
+                    { id: "express", icon: "🚄", label: "未来快车" },
+                  ] as const
+                ).map((t) => {
+                  const activeRail = trainTierOverride ?? island.diversity.trainTier;
+                  const isActive = activeRail === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setTrainTierOverride(t.id);
+                        growSound.playWhistle();
+                        showWhisper(`🚂 已切换环岛交通为「${t.icon} ${t.label}」！`, 2800);
+                      }}
+                      className={`flex items-center justify-center gap-1 py-1 rounded-xl text-[10px] font-extrabold border transition ${
+                        isActive
+                          ? "bg-[#ffe44d] text-[#2b1f16] border-[#2b1f16] shadow-[0_1.5px_0_#2b1f16]"
+                          : "bg-white text-[#6d5947] border-[#d8cbb4] hover:bg-[#fff9dc]"
+                      }`}
+                    >
+                      <span>{t.icon}</span>
+                      <span>{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap gap-1 pt-0.5">
+                {[
+                  { on: island.diversity.hasWaterfallRainbow, icon: "🌈", label: "高地彩虹" },
+                  { on: island.diversity.hasFestiveBunting, icon: "🎏", label: "庆典彩旗" },
+                  { on: island.diversity.hasPaperPlanes, icon: "✈️", label: "纸飞机/许愿灯" },
+                  { on: island.diversity.hasPropellerPlane, icon: "🛩️", label: "螺旋桨飞机" },
+                  { on: island.diversity.hasMiniUfo, icon: "🛸", label: "终极小UFO" },
+                ].map((evo) => (
+                  <span
+                    key={evo.label}
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                      evo.on
+                        ? "bg-[#e7f7c8] text-[#224107] border-[#93c944]"
+                        : "bg-white/70 text-[#9c8c78] border-dashed border-[#cfc2ab]"
+                    }`}
+                  >
+                    <span>{evo.on ? evo.icon : "🔒"}</span>
+                    <span>{evo.label}</span>
+                  </span>
+                ))}
               </div>
             </div>
 
@@ -1153,6 +1427,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               stopStoryTour();
               setPhotoOpen(false);
             }}
+            onUpdateTrip={IS_PUBLIC_MODE ? undefined : handleUpdateTrip}
             onDeleteTrip={IS_PUBLIC_MODE ? undefined : handleDeleteTrip}
             onOpenImporter={
               IS_PUBLIC_MODE

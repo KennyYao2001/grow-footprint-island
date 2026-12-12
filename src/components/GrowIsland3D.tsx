@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OutlineEffect } from "three/examples/jsm/effects/OutlineEffect.js";
-import { ComputedIslandState } from "@/lib/islandEngine";
+import { ComputedIslandState, TrainTier } from "@/lib/islandEngine";
 import {
   CC0_MODELS,
   CLAY_LANDMARKS,
@@ -19,6 +19,9 @@ import {
   applyEyezmazeToonStyle,
   buildArchetypeMountain3D,
   buildArmillaryWonder,
+  buildBlueTrolley3D,
+  buildBulletExpressCar3D,
+  buildBulletExpressLoco3D,
   buildClaySeagull3D,
   buildClaySkyscraper3D,
   buildClayTrainCar3D,
@@ -30,15 +33,20 @@ import {
   buildCustomRecipeAsset3D,
   buildIslandTerrain3D,
   buildLensHoodSummit,
+  buildMiniUfo3D,
   buildMushroomTent,
   buildNightFireflies3D,
+  buildPaperPlanesAndLanterns3D,
+  buildPropellerPlane3D,
   buildRailwayTrack3D,
   buildSailboatCinemaScreen,
+  buildSatelliteShowcaseIslet3D,
   buildSculptedLandmark3D,
   buildSecretEnding3D,
   buildSuitcaseGondola,
   buildTrainTunnelPortals,
   buildVinylStump,
+  buildWaterfallRainbow3D,
   buildWorldSurroundings3D,
   ComboAnimatedRefs,
   createContactShadowDisc,
@@ -88,6 +96,7 @@ interface GrowIsland3DProps {
   activeCombo: ComboId | null;
   activeEnding: SecretEndingId | null;
   skyOverride: SkyMode;
+  trainTierOverride?: TrainTier | null;
   hybridMode: boolean;
   resetTrigger: number;
   captureSnapshotRef?: React.MutableRefObject<(() => string | null) | null>;
@@ -787,6 +796,7 @@ export default function GrowIsland3D({
   activeCombo,
   activeEnding,
   skyOverride,
+  trainTierOverride = null,
   hybridMode,
   resetTrigger,
   captureSnapshotRef,
@@ -923,6 +933,14 @@ export default function GrowIsland3D({
     heartMesh: THREE.Mesh | null;
     flashLight: THREE.PointLight | null;
     rainbowGroup: THREE.Group | null;
+    paperPlanes: THREE.Group[];
+    skyLanterns: THREE.Group[];
+    propPlaneRoot: THREE.Group | null;
+    propPlaneProp: THREE.Object3D | null;
+    propPlanePuffs: THREE.Mesh[];
+    miniUfoRoot: THREE.Group | null;
+    miniUfoRing: THREE.Group | null;
+    miniUfoBeam: THREE.Mesh | null;
     yearArrivalProgress: number;
   }>({
     scene: null,
@@ -973,6 +991,14 @@ export default function GrowIsland3D({
     heartMesh: null,
     flashLight: null,
     rainbowGroup: null,
+    paperPlanes: [],
+    skyLanterns: [],
+    propPlaneRoot: null,
+    propPlaneProp: null,
+    propPlanePuffs: [],
+    miniUfoRoot: null,
+    miniUfoRing: null,
+    miniUfoBeam: null,
     yearArrivalProgress: 1,
   });
 
@@ -987,6 +1013,9 @@ export default function GrowIsland3D({
 
   const islandRef = useRef(island);
   islandRef.current = island;
+
+  const trainTierOverrideRef = useRef<TrainTier | null>(trainTierOverride);
+  trainTierOverrideRef.current = trainTierOverride;
 
   const onSelectBiomeRef = useRef(onSelectBiome);
   onSelectBiomeRef.current = onSelectBiome;
@@ -1107,14 +1136,17 @@ export default function GrowIsland3D({
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
+      powerPreference: "high-performance",
     });
     renderer.setSize(width, height);
-    // Adaptive pixel ratio: razor-sharp cel edges while cutting OutlineEffect double-pass GPU fill-rate by ~35-45%
-    const maxDpr = width < 768 ? 1.5 : 1.75;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    // Adaptive pixel ratio (cap 1.5x): razor-sharp cel edges while slashing OutlineEffect double-pass GPU fill-rate!
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Crisp PCFShadowMap matches EYEZMAZE cel shadows AND runs ~2x faster than PCFSoftShadowMap on Retina GPUs!
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     // True-to-palette Flash cel colors (no murky ACES desaturation!)
     renderer.toneMapping = THREE.LinearToneMapping;
     renderer.toneMappingExposure = 1.0;
@@ -1598,6 +1630,8 @@ export default function GrowIsland3D({
       }
     };
 
+    let lastHoverRaycastMs = 0;
+
     const onPointerMove = (e: PointerEvent) => {
       const ndc = getNdc(e);
       if (activeDragOnky) {
@@ -1657,6 +1691,11 @@ export default function GrowIsland3D({
 
       // Skip hover raycasting while orbiting camera so dragging stays 100% butter-smooth!
       if (isOrbiting) return;
+
+      // Throttle hover raycasts to ~22Hz (45ms) so 120Hz trackpads don't burn CPU on redundant scene intersections!
+      const nowPerf = performance.now();
+      if (nowPerf - lastHoverRaycastMs < 45) return;
+      lastHoverRaycastMs = nowPerf;
 
       // Hover detection: Onkys (grab cursor + perk-up!) OR Biome Landmarks (pointer cursor + soft clay lift & sunlight!)
       const hoveredOnky = raycastOnky(ndc);
@@ -2152,6 +2191,10 @@ export default function GrowIsland3D({
     let rafId = 0;
     let time = 0;
     let lastTs = performance.now();
+    let frameCount = 0;
+    let lastParticleChildCount = 0;
+    const _hoverPosScratch = new THREE.Vector3();
+    const _spotPosScratch = new THREE.Vector3();
 
     const animate = (nowTs: number) => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") {
@@ -2198,16 +2241,18 @@ export default function GrowIsland3D({
 
         if (anchor && !activeDragOnky && !isOrbiting) {
           dynamicRefs.current.hoverRing.visible = true;
+          _hoverPosScratch.set(anchor.x, anchor.y + 0.012, anchor.z);
           dynamicRefs.current.hoverRing.position.lerp(
-            new THREE.Vector3(anchor.x, anchor.y + 0.012, anchor.z),
+            _hoverPosScratch,
             1 - Math.exp(-14 * dt)
           );
           const breathe = anchor.scale * (1.02 + Math.sin(time * 3.2) * 0.045);
           dynamicRefs.current.hoverRing.scale.setScalar(breathe);
           haloMat.opacity += (0.85 - haloMat.opacity) * (1 - Math.exp(-10 * dt));
 
+          _spotPosScratch.set(anchor.x, anchor.y + 1.55, anchor.z + 0.35);
           dynamicRefs.current.hoverSpotLight.position.lerp(
-            new THREE.Vector3(anchor.x, anchor.y + 1.55, anchor.z + 0.35),
+            _spotPosScratch,
             1 - Math.exp(-12 * dt)
           );
           dynamicRefs.current.hoverSpotLight.intensity +=
@@ -2237,7 +2282,11 @@ export default function GrowIsland3D({
 
       // Step ballistic 3D clay particles & 3D floating love hearts!
       particleSys.update(dt);
-      disableOutlineOnObject(particleSys.group);
+      const curParticleCount = particleSys.group.children.length;
+      if (curParticleCount > lastParticleChildCount) {
+        disableOutlineOnObject(particleSys.group);
+      }
+      lastParticleChildCount = curParticleCount;
       heartSys.update(dt, time);
       if (dragHeartCooldown > 0) dragHeartCooldown -= dt;
 
@@ -2398,15 +2447,18 @@ export default function GrowIsland3D({
         });
       }
 
-      // 4. Unified Water-Free Glossy Clay Steam Train (spinning wheels, bridge pitch tilt & rising steam puffs!)
+      // 4. Unified Water-Free 3-Stage Rail Transport (Blue Trolley -> Steam Train -> Neon Bullet Express!)
       const { trainLoco, trainCar, trainWheels, trainChimneyTip } = dynamicRefs.current;
       const curIsland = islandRef.current;
+      const activeRailTier = trainTierOverrideRef.current ?? curIsland.diversity.trainTier;
       if (physicsStateRef.current.trainBoostTimer > 0) {
         physicsStateRef.current.trainBoostTimer = Math.max(0, physicsStateRef.current.trainBoostTimer - dt);
       }
+      const baseRailSpeed =
+        activeRailTier === "express" ? 0.72 : activeRailTier === "trolley" ? 0.48 : 0.56;
       const trainSpeedMult = physicsStateRef.current.trainBoostTimer > 0 ? 2.25 : 1.0;
-      physicsStateRef.current.trainPhase += dt * 0.56 * trainSpeedMult;
-      if (curIsland.hasTrain && trainLoco && trainCar) {
+      physicsStateRef.current.trainPhase += dt * baseRailSpeed * trainSpeedMult;
+      if ((curIsland.hasTrain || activeRailTier !== "none") && trainLoco) {
         const place3DCar = (car: THREE.Object3D, lag: number) => {
           const ang = physicsStateRef.current.trainPhase - lag;
           const pt = getRailwayPoint(ang, curIsland.archetype);
@@ -2424,14 +2476,14 @@ export default function GrowIsland3D({
           car.visible = !isInsideTrainTunnel(pt.x, pt.z, curIsland.archetype);
         };
         place3DCar(trainLoco, 0);
-        place3DCar(trainCar, 0.31);
+        if (trainCar) place3DCar(trainCar, 0.31);
 
-        // Spin all 8 brass toy wheels!
+        // Spin all wheels smoothly!
         for (let i = 0; i < trainWheels.length; i++) {
-          trainWheels[i].rotation.x += dt * 7.5 * trainSpeedMult;
+          trainWheels[i].rotation.x += dt * 7.5 * (baseRailSpeed / 0.56) * trainSpeedMult;
         }
 
-        // Emit soft rising white clay steam puffs (extra lively when boosted!)
+        // Emit soft rising white clay steam puffs on Steam Loco (extra lively when boosted!)
         if (trainLoco.visible && trainChimneyTip) {
           physicsStateRef.current.trainSteamTimer += dt;
           const steamInterval = physicsStateRef.current.trainBoostTimer > 0 ? 0.11 : 0.28;
@@ -2578,6 +2630,85 @@ export default function GrowIsland3D({
         );
         drop.scale.setScalar(0.6 + Math.sin(phase * Math.PI) * 0.6);
       });
+
+      // 11b. 4-Axis DNA Scene Evolutions: Origami Paper Planes, Dusk Sky Lanterns, Vintage Biplane & Secret Mini UFO!
+      if (dynamicRefs.current.paperPlanes.length > 0) {
+        dynamicRefs.current.paperPlanes.forEach((pp, i) => {
+          const a = time * (0.42 + i * 0.06) + i * 2.15;
+          const rx = 2.35 + i * 0.38;
+          const rz = 1.95 + i * 0.32;
+          const x = Math.cos(a) * rx;
+          const z = Math.sin(a) * rz;
+          const y = 2.68 + i * 0.24 + Math.sin(a * 2.0 + i) * 0.16;
+          const vx = -Math.sin(a) * rx;
+          const vz = Math.cos(a) * rz;
+          pp.position.set(x, y, z);
+          pp.rotation.order = "YXZ";
+          pp.rotation.y = Math.atan2(vx, vz);
+          pp.rotation.z = -0.22;
+          pp.rotation.x = -Math.cos(a * 2.0 + i) * 0.12;
+        });
+      }
+
+      if (dynamicRefs.current.skyLanterns.length > 0) {
+        dynamicRefs.current.skyLanterns.forEach((lt, i) => {
+          if (!lt.visible) return;
+          const phase = (time * 0.11 + i * 0.17) % 1;
+          const baseAng = i * ((Math.PI * 2) / 6) + Math.sin(time * 0.4 + i) * 0.18;
+          const rad = 2.15 + (i % 2) * 0.75;
+          lt.position.set(
+            Math.cos(baseAng) * rad + Math.sin(time * 0.65 + i) * 0.18,
+            1.55 + phase * 2.95,
+            Math.sin(baseAng) * rad + Math.cos(time * 0.55 + i) * 0.18
+          );
+          const sc = Math.sin(phase * Math.PI);
+          lt.scale.setScalar(Math.max(0.05, 0.5 + sc * 0.6));
+          lt.rotation.y = time * 0.5 + i;
+        });
+      }
+
+      if (dynamicRefs.current.propPlaneRoot) {
+        const pa = -time * 0.46 + 0.8;
+        const rPlane = 4.35;
+        const px = Math.cos(pa) * rPlane;
+        const pz = Math.sin(pa) * rPlane;
+        const py = 3.58 + Math.sin(time * 1.15) * 0.18;
+        const vx = Math.sin(pa) * rPlane; // d/dt(cos(-t)) = sin(-t)*(-1) = -sin(pa)*(-1) = +sin(pa)
+        const vz = -Math.cos(pa) * rPlane;
+        dynamicRefs.current.propPlaneRoot.position.set(px, py, pz);
+        dynamicRefs.current.propPlaneRoot.rotation.order = "YXZ";
+        dynamicRefs.current.propPlaneRoot.rotation.y = Math.atan2(vx, vz);
+        dynamicRefs.current.propPlaneRoot.rotation.z = 0.24;
+        if (dynamicRefs.current.propPlaneProp) {
+          dynamicRefs.current.propPlaneProp.rotation.z += dt * 24;
+        }
+        dynamicRefs.current.propPlanePuffs.forEach((puff, idx) => {
+          const lagA = pa + (idx + 1) * 0.11;
+          puff.position.set(
+            Math.cos(lagA) * rPlane + Math.sin(time * 1.8 + idx) * 0.05,
+            3.55 + Math.sin(time * 1.15 - idx * 0.25) * 0.16,
+            Math.sin(lagA) * rPlane + Math.cos(time * 1.6 + idx) * 0.05
+          );
+          puff.scale.setScalar(0.65 + idx * 0.18);
+        });
+      }
+
+      if (dynamicRefs.current.miniUfoRoot) {
+        const ua = time * 0.36;
+        dynamicRefs.current.miniUfoRoot.position.set(
+          Math.cos(ua) * 1.55,
+          4.15 + Math.sin(time * 1.45) * 0.15,
+          Math.sin(ua) * 1.2 - 0.55
+        );
+        dynamicRefs.current.miniUfoRoot.rotation.z = Math.sin(time * 0.9) * 0.08;
+        if (dynamicRefs.current.miniUfoRing) {
+          dynamicRefs.current.miniUfoRing.rotation.y = time * 2.2;
+        }
+        if (dynamicRefs.current.miniUfoBeam) {
+          const bm = dynamicRefs.current.miniUfoBeam.material as THREE.MeshBasicMaterial;
+          bm.opacity = 0.16 + Math.sin(time * 3.0) * 0.09;
+        }
+      }
 
       // 12. Real-Physics Cross-Biome Chemical Reaction Animations!
       const ca = comboAnimRef.current;
@@ -2744,15 +2875,15 @@ export default function GrowIsland3D({
         ea.yearBalloon.rotation.y = time * 0.35;
       }
 
-      // 14. Family Growth Progression: LV.0 = 1 Adult -> LV.6 = 2 Adults -> LV.12 = 2 Adults + 1 Kid -> LV.16+/MAX = 2 Adults + 2 Kids!
+      // 14. Family Growth Progression synced directly with 4-Act Island Era (`familyCount`: 1 -> 2 -> 3 -> 4)!
       if (dynamicRefs.current.heroOnky && dynamicRefs.current.partnerOnky && dynamicRefs.current.heartMesh) {
-        const hasPartner = curIsland.totalLevel >= 6;
+        const hasPartner = curIsland.familyCount >= 2;
         dynamicRefs.current.partnerOnky.root.visible = hasPartner;
         if (dynamicRefs.current.kidA) {
-          dynamicRefs.current.kidA.root.visible = curIsland.totalLevel >= 12;
+          dynamicRefs.current.kidA.root.visible = curIsland.familyCount >= 3;
         }
         if (dynamicRefs.current.kidB) {
-          dynamicRefs.current.kidB.root.visible = curIsland.totalLevel >= 16;
+          dynamicRefs.current.kidB.root.visible = curIsland.familyCount >= 4;
         }
         dynamicRefs.current.heartMesh.visible = hasPartner;
         if (hasPartner) {
@@ -2999,6 +3130,12 @@ export default function GrowIsland3D({
 
       if (dynamicRefs.current.flashLight && dynamicRefs.current.flashLight.intensity > 0.01) {
         dynamicRefs.current.flashLight.intensity *= 0.84;
+      }
+
+      // Refresh dynamic shadow map at 30Hz (every 2nd frame) while rendering camera smoothly at 60Hz!
+      frameCount++;
+      if ((frameCount & 1) === 0) {
+        renderer.shadowMap.needsUpdate = true;
       }
 
       renderer.clear();
@@ -3510,12 +3647,18 @@ export default function GrowIsland3D({
         }
 
         if (visualObj) {
+          // If placed on an outer Satellite Showcase Islet (`islet-1`..`islet-4`), render its cute floating pedestal right beneath!
+          if (slot.tier === "satellite") {
+            holder.add(buildSatelliteShowcaseIslet3D(island.archetype));
+          }
           holder.add(visualObj);
           const sh = createContactShadowDisc(slot.radius * 1.15, slot.radius * 0.95, 0.18);
           sh.position.set(0, 0.012, 0);
           holder.add(sh);
           tripModelsGroup.add(holder);
-          colWorld.register({ id: `trip-${trip.id}`, x: slot.x, z: slot.z, radius: slot.radius });
+          if (slot.tier !== "satellite") {
+            colWorld.register({ id: `trip-${trip.id}`, x: slot.x, z: slot.z, radius: slot.radius });
+          }
 
           // Individual per-trip spring pop-in animation (fires ONLY when this specific model newly builds or changes!)
           const seenKey = `${island.year}-${island.archetype}-${trip.id}-${slot.slotId}-${trip.customAsset?.label || ""}-${trip.customAsset?.aiParts?.length || 0}`;
@@ -3560,19 +3703,6 @@ export default function GrowIsland3D({
         mtn.position.set(bp.mountain.x, 0.96, bp.mountain.z);
         g.add(mtn);
         colWorld.register({ id: "mountain", x: bp.mountain.x, z: bp.mountain.z, radius: bp.mountain.baseRadius });
-
-        if (!occupiedSlots["mountain-1"] && lv >= 2) {
-          const chalet = spawn("townHouse", 0.72, sl.chalet.x, 0.96, sl.chalet.z, sl.chalet.rotY);
-          if (chalet) {
-            g.add(chalet);
-            colWorld.register({ id: "chalet", x: sl.chalet.x, z: sl.chalet.z, radius: 0.42 });
-          }
-        }
-
-        if (extra >= 1) {
-          const extraPine = spawn("treePine", 0.62, sl.chalet.x + (sl.chalet.x > 0 ? 0.55 : -0.55), 0.96, sl.chalet.z - 0.15);
-          if (extraPine) g.add(extraPine);
-        }
 
         if (lv >= 2) {
           const gCfg = bp.gondola;
@@ -3640,39 +3770,18 @@ export default function GrowIsland3D({
           sl.heritageTree.z
         );
         if (m1) g.add(m1);
-
-        if (!occupiedSlots["heritage-2"] && extra >= 1) {
-          const extraTree = spawn("treeAutumn", 0.72, sl.heritage.x - 0.1, 0.45, -0.82);
-          if (extraTree) g.add(extraTree);
-        }
       }
     }
 
-    // ---- 3. CITY (Ambient Extra Skyline when Slots Free; Trips rendered individually in tripModelsGroup!) ----
+    // ---- 3. CITY (Dedicated non-slot upgrades live in rail/lights/sky; Trip models own city-1..3 permanently!) ----
     {
       const g = groups.city;
       clearGroup(g);
       const lv = island.biomes.city.level;
-      const extra = island.biomes.city.extraCount;
       triggerSpringIfChanged("city", `${island.year}-${island.archetype}-${lv}-${modelsLoaded}`);
-
-      if (lv > 0) {
-        if (!occupiedSlots["city-3"] && lv >= 3) {
-          const skyA = buildClaySkyscraper3D(1.42, 0x7dd3fc, 0xfef3c7);
-          skyA.position.set(sl.citySkyA.x, 0.45, sl.citySkyA.z);
-          skyA.rotation.y = -0.4;
-          g.add(skyA);
-        }
-        if (!occupiedSlots["city-2"] && extra >= 1) {
-          const extraTower = buildClaySkyscraper3D(1.66, 0xf9a8d4, 0xfffbeb);
-          extraTower.position.set(sl.cityDual.x, 0.45, sl.cityDual.z);
-          extraTower.rotation.y = -0.55;
-          g.add(extraTower);
-        }
-      }
     }
 
-    // ---- 4. FOREST (Inner Meadow Pond + Grove + Vinyl Stump; Trips rendered individually in tripModelsGroup!) ----
+    // ---- 4. FOREST (Dedicated Inner Pond + Pine/Oak Grove + Campfire; Trip models own forest-1..2 permanently!) ----
     {
       const g = groups.forest;
       clearGroup(g);
@@ -3696,13 +3805,6 @@ export default function GrowIsland3D({
           colWorld.register({ id: "oak", x: sl.treeOak.x, z: sl.treeOak.z, radius: 0.30 });
         }
 
-        if (!occupiedSlots["forest-1"] && lv >= 2) {
-          const mush = buildMushroomTent();
-          mush.position.set(sl.mushroom.x, 0.45, sl.mushroom.z);
-          g.add(mush);
-          colWorld.register({ id: "mushroom", x: sl.mushroom.x, z: sl.mushroom.z, radius: 0.40 });
-        }
-
         if (lv >= 2) {
           const pondColor =
             island.archetype === "desert-oasis"
@@ -3721,18 +3823,8 @@ export default function GrowIsland3D({
         }
 
         if (extra >= 1) {
-          const t3 = spawn(treeKeyA, 0.72, sl.treePine.x - 0.28, 0.45, sl.treePine.z + 0.28);
           const fire = spawn("campfire", 0.26, sl.pond.x - 0.42, 0.45, sl.pond.z + 0.85);
-          if (t3) g.add(t3);
           if (fire) g.add(fire);
-        }
-
-        if (!occupiedSlots["forest-2"] && lv >= 3) {
-          const { group: vinyl, disc } = buildVinylStump();
-          vinyl.position.set(sl.vinyl.x, 0.45, sl.vinyl.z);
-          g.add(vinyl);
-          colWorld.register({ id: "vinyl", x: sl.vinyl.x, z: sl.vinyl.z, radius: 0.42 });
-          dynamicRefs.current.vinylDisc = disc;
         }
       }
     }
@@ -3761,11 +3853,6 @@ export default function GrowIsland3D({
         const palmKey = island.archetype === "winter-glacier" ? "treePine" : "palm";
         const palm = spawn(palmKey, 0.95, sl.coastPalm.x, 0.45, sl.coastPalm.z, 0.7);
         if (palm) g.add(palm);
-
-        if (!occupiedSlots["coast-2"] && extra >= 1) {
-          const palm2 = spawn(palmKey, 0.85, 2.55, 0.45, 2.48, -0.6);
-          if (palm2) g.add(palm2);
-        }
 
         if (lv >= 3) {
           const { group: lh, beamPivot, beamMat, nightLight } = buildLighthouse3D();
@@ -3818,6 +3905,7 @@ export default function GrowIsland3D({
             hasWildflowers: island.diversity.hasWildflowers,
             hasStreetLamps: island.diversity.hasStreetLamps,
             hasBeachDetails: island.diversity.hasBeachDetails,
+            hasFestiveBunting: island.diversity.hasFestiveBunting,
             isNightOrSunset: effectiveSky === "aurora" || effectiveSky === "sunset",
           })
         );
@@ -3846,7 +3934,7 @@ export default function GrowIsland3D({
       }
     }
 
-    // ---- SINGLE UNIFIED WATER-FREE CLAY STEAM RAILWAY (Twin rails + sleepers + tunnels + clay train + real moving headlamp!) ----
+    // ---- SINGLE UNIFIED WATER-FREE 3-STAGE RAIL TRANSPORT + 4-AXIS DNA SKY EVOLUTIONS! ----
     {
       clearGroup(synergyGroup);
       dynamicRefs.current.trainLoco = null;
@@ -3854,8 +3942,19 @@ export default function GrowIsland3D({
       dynamicRefs.current.trainWheels = [];
       dynamicRefs.current.trainChimneyTip = null;
       dynamicRefs.current.trainHeadlampLight = null;
+      dynamicRefs.current.paperPlanes = [];
+      dynamicRefs.current.skyLanterns = [];
+      dynamicRefs.current.propPlaneRoot = null;
+      dynamicRefs.current.propPlaneProp = null;
+      dynamicRefs.current.propPlanePuffs = [];
+      dynamicRefs.current.miniUfoRoot = null;
+      dynamicRefs.current.miniUfoRing = null;
+      dynamicRefs.current.miniUfoBeam = null;
 
-      if (island.hasTrain && activeCombo !== "film-coaster") {
+      const isNightOrSunset = effectiveSky === "aurora" || effectiveSky === "sunset";
+      const effectiveRailTier: TrainTier = trainTierOverride ?? island.diversity.trainTier;
+
+      if (effectiveRailTier !== "none" && activeCombo !== "film-coaster") {
         // Twin metallic rails + miniature wooden sleepers along the entire ground route!
         synergyGroup.add(buildRailwayTrack3D(island.archetype));
 
@@ -3863,28 +3962,88 @@ export default function GrowIsland3D({
         synergyGroup.add(buildTrainTunnelPortals(island.archetype));
 
         const startPt = getRailwayPoint(0.8, island.archetype);
-        const { group: loco, wheels: locoWheels, chimneyTip } = buildClayTrainLoco3D();
-        const { group: car, wheels: carWheels } = buildClayTrainCar3D();
+        let loco: THREE.Group;
+        let car: THREE.Group | null = null;
+        let allWheels: THREE.Mesh[] = [];
+        let chimneyTip: THREE.Vector3 | null = null;
 
-        // Real moving warm headlamp PointLight attached to the locomotive nose!
+        if (effectiveRailTier === "trolley") {
+          const built = buildBlueTrolley3D();
+          loco = built.group;
+          allWheels = built.wheels;
+          chimneyTip = built.chimneyTip;
+        } else if (effectiveRailTier === "express") {
+          const builtLoco = buildBulletExpressLoco3D(isNightOrSunset);
+          const builtCar = buildBulletExpressCar3D(isNightOrSunset);
+          loco = builtLoco.group;
+          car = builtCar.group;
+          allWheels = [...builtLoco.wheels, ...builtCar.wheels];
+          chimneyTip = builtLoco.chimneyTip;
+        } else {
+          const builtLoco = buildClayTrainLoco3D();
+          const builtCar = buildClayTrainCar3D();
+          loco = builtLoco.group;
+          car = builtCar.group;
+          allWheels = [...builtLoco.wheels, ...builtCar.wheels];
+          chimneyTip = builtLoco.chimneyTip;
+        }
+
+        // Real moving headlamp PointLight attached to the vehicle nose!
         const headlampLight = new THREE.PointLight(
-          0xffdf8e,
+          effectiveRailTier === "express" ? 0xbae6fd : 0xffdf8e,
           effectiveSky === "aurora" ? 3.2 : effectiveSky === "sunset" ? 1.4 : 0,
           4.8,
           1.6
         );
-        headlampLight.position.set(0, 0.28, 0.48);
+        headlampLight.position.set(0, 0.26, 0.44);
         loco.add(headlampLight);
 
         loco.position.set(startPt.x, startPt.y + 0.015, startPt.z);
-        car.position.set(startPt.x, startPt.y + 0.015, startPt.z);
+        synergyGroup.add(loco);
+        if (car) {
+          car.position.set(startPt.x, startPt.y + 0.015, startPt.z);
+          synergyGroup.add(car);
+        }
 
-        synergyGroup.add(loco, car);
         dynamicRefs.current.trainLoco = loco;
         dynamicRefs.current.trainCar = car;
-        dynamicRefs.current.trainWheels = [...locoWheels, ...carWheels];
+        dynamicRefs.current.trainWheels = allWheels;
         dynamicRefs.current.trainChimneyTip = chimneyTip;
         dynamicRefs.current.trainHeadlampLight = headlampLight;
+      }
+
+      // 4-Axis Evolution B: Wilderness / National Parks Pastel Rainbow Arch framing the mountain peak!
+      if (island.diversity.hasWaterfallRainbow) {
+        const rb = buildWaterfallRainbow3D();
+        rb.position.set(bp.mountain.x * 0.45, 1.18, bp.mountain.z - 0.34);
+        rb.rotation.y = -bp.mountain.x * 0.14;
+        synergyGroup.add(rb);
+      }
+
+      // 4-Axis Evolution C: Story / Campus Memory Gliding Origami Paper Planes + Dusk/Aurora Sky Lanterns!
+      if (island.diversity.hasPaperPlanes) {
+        const { group: ppGroup, planes, lanterns } = buildPaperPlanesAndLanterns3D(isNightOrSunset);
+        synergyGroup.add(ppGroup);
+        dynamicRefs.current.paperPlanes = planes;
+        dynamicRefs.current.skyLanterns = lanterns;
+      }
+
+      // 4-Axis Evolution D1: Voyage / Globe-Trotter Vintage Red Propeller Biplane w/ Cloud Trail!
+      if (island.diversity.hasPropellerPlane) {
+        const { group: apGroup, planeRoot, propeller, puffs } = buildPropellerPlane3D();
+        synergyGroup.add(apGroup);
+        dynamicRefs.current.propPlaneRoot = planeRoot;
+        dynamicRefs.current.propPlaneProp = propeller;
+        dynamicRefs.current.propPlanePuffs = puffs;
+      }
+
+      // 4-Axis Evolution D2: 6/6 Secret Recipes / LV.18 MAX Classic EYEZMAZE Mini UFO Tribute!
+      if (island.diversity.hasMiniUfo && activeEnding !== "ufo-tourists") {
+        const { group: ufoGroup, ring, beam } = buildMiniUfo3D();
+        synergyGroup.add(ufoGroup);
+        dynamicRefs.current.miniUfoRoot = ufoGroup;
+        dynamicRefs.current.miniUfoRing = ring;
+        dynamicRefs.current.miniUfoBeam = beam;
       }
     }
 
@@ -3918,26 +4077,15 @@ export default function GrowIsland3D({
       endingAnimRef.current = refs;
     }
 
-    // Keep painted contact shadows super subtle (0.18) as cozy ambient-occlusion cushion under soft cast shadows!
+    // Dedicated lighthouse contact shadow (every placed trip already gets its own exact shadow in tripModelsGroup!)
     const addContactShadow = (grp: THREE.Group, x: number, y: number, z: number, r: number) => {
       const sh = createContactShadowDisc(r, r * 0.85, 0.18);
       sh.position.set(x, y + 0.012, z);
       grp.add(sh);
     };
-    if (island.biomes.heritage.level > 0) addContactShadow(groups.heritage, sl.heritage.x, 0.45, sl.heritage.z, 0.78);
-    if (island.biomes.city.level > 0) {
-      addContactShadow(groups.city, sl.cityMain.x, 0.45, sl.cityMain.z, 0.72);
-      if (island.biomes.city.level >= 3) addContactShadow(groups.city, sl.citySkyA.x, 0.45, sl.citySkyA.z, 0.48);
+    if (island.biomes.coast.level >= 3) {
+      addContactShadow(groups.coast, sl.lighthouse.x, 0.45, sl.lighthouse.z, 0.46);
     }
-    if (island.biomes.forest.level >= 2) {
-      addContactShadow(groups.forest, sl.mushroom.x, 0.45, sl.mushroom.z, 0.54);
-      if (island.biomes.forest.level >= 3) addContactShadow(groups.forest, sl.vinyl.x, 0.45, sl.vinyl.z, 0.52);
-    }
-    if (island.biomes.coast.level >= 2) {
-      addContactShadow(groups.coast, sl.coastMain.x, 0.45, sl.coastMain.z, 0.72);
-      if (island.biomes.coast.level >= 3) addContactShadow(groups.coast, sl.lighthouse.x, 0.45, sl.lighthouse.z, 0.46);
-    }
-    if (island.biomes.wonder.level > 0) addContactShadow(groups.wonder, sl.wonder.x, 0.96, sl.wonder.z, 0.68);
 
     // Enable gentle shadow casting & receiving across all sculpted landmarks + apply silky Ghibli-EYEZMAZE cel shading!
     const enableCozyShadows = (root: THREE.Object3D) => {
@@ -3960,12 +4108,12 @@ export default function GrowIsland3D({
       enableCozyShadows(tripModelsGroup);
       applyEyezmazeToonStyle(tripModelsGroup, 0.0034);
     }
-    enableCozyShadows(synergyGroup);
+    // Note: train & vehicles already cast shadows; skip shadow casting on ~100 tiny sleepers/sky FX in synergyGroup!
     applyEyezmazeToonStyle(synergyGroup, 0.003);
     if (decorGroupRef.current) applyEyezmazeToonStyle(decorGroupRef.current, 0.0024);
     applyEyezmazeToonStyle(comboGroup, 0.003);
     applyEyezmazeToonStyle(endingGroup, 0.0032);
-  }, [island, activeCombo, activeEnding, modelsLoaded, hybridMode, effectiveSky]);
+  }, [island, activeCombo, activeEnding, modelsLoaded, hybridMode, effectiveSky, trainTierOverride]);
 
   const bgGradient =
     effectiveSky === "aurora"

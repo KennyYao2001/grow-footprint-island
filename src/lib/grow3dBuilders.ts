@@ -185,6 +185,7 @@ function buildOrganicEyezmazeTerrace(opts: {
   grassHex: number;
   scaleX?: number;
   scaleZ?: number;
+  radiusFn?: (ang: number, r: number) => number;
 }): THREE.Group {
   const {
     topR,
@@ -198,11 +199,14 @@ function buildOrganicEyezmazeTerrace(opts: {
     grassHex,
     scaleX = 1,
     scaleZ = 1,
+    radiusFn,
   } = opts;
   const g = new THREE.Group();
 
   const organicRadius = (ang: number, r: number) =>
-    r * (1 + wobble * (Math.sin(ang * 3 + seed) * 0.52 + Math.cos(ang * 5 - seed * 1.7) * 0.32 + Math.sin(ang * 7 + seed * 0.6) * 0.16));
+    radiusFn
+      ? radiusFn(ang, r)
+      : r * (1 + wobble * (Math.sin(ang * 3 + seed) * 0.52 + Math.cos(ang * 5 - seed * 1.7) * 0.32 + Math.sin(ang * 7 + seed * 0.6) * 0.16));
 
   // 1. Organic faceted cliff cylinder with alternating warm-tan / darker-umber vertical rock strata!
   const cliffGeo = new THREE.CylinderGeometry(topR, botR, cliffH, segments, 1, false);
@@ -315,16 +319,20 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
   const details = new THREE.Group();
   const bp = getIslandBlueprint(archetype);
 
-  // A. Ink-bordered pale-beige (or icy/sandy) ring path flush along THIS island's unique railway loop!
-  const pathSteps = 72;
+  // A. Ink-bordered pale-beige (or icy/sandy) ring path strictly flush on flat meadow grass (y = 0.456)
+  // along the exact exposed portal-to-portal railway arc (NEVER floats in mid-air or clips the highland wall!)
+  const [eastPortalAng, westPortalAng] = bp.railway.portalAngles;
+  const exposedStart = eastPortalAng;
+  const exposedEnd = westPortalAng + Math.PI * 2;
+  const pathSteps = 56;
   const innerPts: THREE.Vector3[] = [];
   const outerPts: THREE.Vector3[] = [];
   const roadVerts: number[] = [];
-  const halfW = 0.25;
-  const getPt = (i: number) => {
-    const ang = (i / pathSteps) * Math.PI * 2;
+  const halfW = 0.24;
+  const getExposedPt = (i: number) => {
+    const ang = exposedStart + (i / pathSteps) * (exposedEnd - exposedStart);
     const pt = getRailwayPoint(ang, archetype);
-    const nextPt = getRailwayPoint(ang + 0.04, archetype);
+    const nextPt = getRailwayPoint(ang + 0.03, archetype);
     const tx = nextPt.x - pt.x;
     const tz = nextPt.z - pt.z;
     const len = Math.hypot(tx, tz) || 1;
@@ -334,21 +342,22 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
   };
 
   for (let i = 0; i < pathSteps; i++) {
-    const a = getPt(i);
-    const b = getPt(i + 1);
-    if (isInsideTrainTunnel(a.pt.x, a.pt.z, archetype)) continue;
-    const yA = a.pt.y - 0.004;
-    const yB = b.pt.y - 0.004;
-    const aIn = new THREE.Vector3(a.pt.x - a.nx * halfW, yA, a.pt.z - a.nz * halfW);
-    const aOut = new THREE.Vector3(a.pt.x + a.nx * halfW, yA, a.pt.z + a.nz * halfW);
-    const bIn = new THREE.Vector3(b.pt.x - b.nx * halfW, yB, b.pt.z - b.nz * halfW);
-    const bOut = new THREE.Vector3(b.pt.x + b.nx * halfW, yB, b.pt.z + b.nz * halfW);
+    const a = getExposedPt(i);
+    const b = getExposedPt(i + 1);
+    if (isInsideTrainTunnel(a.pt.x, a.pt.z, archetype) && isInsideTrainTunnel(b.pt.x, b.pt.z, archetype)) {
+      continue;
+    }
+    const yGround = 0.456;
+    const aIn = new THREE.Vector3(a.pt.x - a.nx * halfW, yGround, a.pt.z - a.nz * halfW);
+    const aOut = new THREE.Vector3(a.pt.x + a.nx * halfW, yGround, a.pt.z + a.nz * halfW);
+    const bIn = new THREE.Vector3(b.pt.x - b.nx * halfW, yGround, b.pt.z - b.nz * halfW);
+    const bOut = new THREE.Vector3(b.pt.x + b.nx * halfW, yGround, b.pt.z + b.nz * halfW);
     roadVerts.push(
       aIn.x, aIn.y, aIn.z, aOut.x, aOut.y, aOut.z, bOut.x, bOut.y, bOut.z,
       aIn.x, aIn.y, aIn.z, bOut.x, bOut.y, bOut.z, bIn.x, bIn.y, bIn.z
     );
-    innerPts.push(new THREE.Vector3(aIn.x, yA + 0.006, aIn.z));
-    outerPts.push(new THREE.Vector3(aOut.x, yA + 0.006, aOut.z));
+    innerPts.push(new THREE.Vector3(aIn.x, yGround + 0.005, aIn.z));
+    outerPts.push(new THREE.Vector3(aOut.x, yGround + 0.005, aOut.z));
   }
 
   if (roadVerts.length > 0) {
@@ -702,11 +711,12 @@ export function buildRailwayTrestleBridge(): THREE.Group {
       bridge.add(post);
     });
 
-    // Timber bridge piers reaching cleanly down into the sandy bay floor
+    // Timber bridge piers reaching cleanly down from strictly underneath the wooden deck (zero top poke-through!)
     if (i === 2 || i === 5 || i === 9 || i === 12) {
-      const pierH = Math.max(0.25, pt.y - 0.05);
+      const deckBottomY = pt.y - 0.068;
+      const pierH = Math.max(0.22, deckBottomY - 0.02);
       const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, pierH, 8), darkWoodMat);
-      pier.position.set(pt.x, pt.y - 0.04 - pierH / 2, pt.z);
+      pier.position.set(pt.x, deckBottomY - pierH / 2, pt.z);
       pier.castShadow = true;
       bridge.add(pier);
     }
@@ -1539,35 +1549,59 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
   };
 
   if (archetype === "twin-crescent") {
-    // ---- TWIN-CRESCENT: East-West Dual Lobes + Sandy Inner Cove + Wooden Trestle Railway Bridge ----
-    const reef = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.75, 5.05, 0.12, 48),
-      new THREE.MeshStandardMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.32, roughness: 0.3 })
-    );
-    (reef.material as THREE.Material).userData = { outlineParameters: { visible: false } };
-    reef.position.y = -0.22;
-    group.add(reef);
+    // ---- TWIN-CRESCENT: Seamless Single-Mesh Twin-Lobe Crescent Lake Island (ZERO overlap / ZERO Z-fighting!) ----
+    const twinCrescentRadius = (ang: number, r: number) => {
+      let dSouth = ang - Math.PI / 2;
+      while (dSouth > Math.PI) dSouth -= Math.PI * 2;
+      while (dSouth < -Math.PI) dSouth += Math.PI * 2;
+      const coveIndent = 0.122 * Math.exp(-(dSouth * dSouth) / (2 * 0.34 * 0.34));
+      const twinLobe = 0.034 * Math.cos(2 * ang);
+      const gentleWobble = 0.014 * Math.sin(ang * 3 + 1.4) + 0.008 * Math.cos(ang * 5 - 2.1);
+      return r * (1 + twinLobe - coveIndent + gentleWobble);
+    };
 
-    const westTerrace = buildOrganicEyezmazeTerrace({
-      topR: 2.86, botR: 3.06, cliffH: 0.52, grassH: 0.18, segments: 16, wobble: 0.032, seed: 1.2,
-      cliffHex: meta.cliffColor, grassHex: meta.grassColor, scaleX: 0.95, scaleZ: 1.32,
+    const crescentTerrace = buildOrganicEyezmazeTerrace({
+      topR: 4.18,
+      botR: 4.38,
+      cliffH: 0.52,
+      grassH: 0.18,
+      segments: 28,
+      wobble: 0.02,
+      seed: 1.4,
+      cliffHex: meta.cliffColor,
+      grassHex: meta.grassColor,
+      radiusFn: twinCrescentRadius,
     });
-    westTerrace.position.set(-1.45, -0.25, 0.15);
+    crescentTerrace.position.set(0, -0.25, 0);
 
-    const eastTerrace = buildOrganicEyezmazeTerrace({
-      topR: 2.76, botR: 2.96, cliffH: 0.52, grassH: 0.18, segments: 16, wobble: 0.032, seed: 3.7,
-      cliffHex: meta.cliffColor, grassHex: grassBrightHex, scaleX: 0.92, scaleZ: 1.32,
+    // Conform the subtle shoreline foam rings cleanly to the exact crescent bay silhouette!
+    [foamRing1, foamRing2].forEach((ring) => {
+      const rp = ring.geometry.attributes.position;
+      for (let i = 0; i < rp.count; i++) {
+        const vx = rp.getX(i);
+        const vy = rp.getY(i);
+        const r0 = Math.hypot(vx, vy);
+        if (r0 > 0.01) {
+          // RingGeometry lies in XY and is rotated -PI/2 around X (so world Z = -local Y)
+          const worldAng = Math.atan2(-vy, vx);
+          const nr = twinCrescentRadius(worldAng, r0);
+          rp.setX(i, (vx / r0) * nr);
+          rp.setY(i, (vy / r0) * nr);
+        }
+      }
+      rp.needsUpdate = true;
     });
-    eastTerrace.position.set(1.52, -0.25, 0.1);
 
-    const sandyDeck = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.7, 1.9, 0.28, 24),
+    // Recessed golden crescent sandbar tucked cleanly inside the southern cove edge (well below y=0.45 grass!)
+    const sandyCove = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.18, 1.38, 0.22, 22),
       new THREE.MeshToonMaterial({ color: 0xf4dc98, gradientMap: getEyezmazeToonGradient() })
     );
-    sandyDeck.position.set(0.05, 0.14, 1.95);
-    sandyDeck.scale.set(1.65, 1, 0.9);
+    sandyCove.position.set(0, -0.14, 3.22);
+    sandyCove.scale.set(1.22, 1, 0.58);
+    sandyCove.receiveShadow = true;
 
-    group.add(westTerrace, eastTerrace, sandyDeck, buildRailwayTrestleBridge());
+    group.add(crescentTerrace, sandyCove, buildRailwayTrestleBridge());
   } else if (archetype === "floating-cloud") {
     // ---- FLOATING-CLOUD: Pure Sky Island (ZERO Ocean!) — Inverted Tapered Sky-Rock + Waterfalls + Glowing Crystals ----
     const baseTerrace = buildOrganicEyezmazeTerrace({
@@ -1743,26 +1777,36 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
   const hlBaseY = hl.topY - (hl.cliffH + hl.grassH);
 
   if (bp.highlandStyle === "twin-mound") {
-    // TWIN-CRESCENT: Two distinct split grassy knolls + bold curved vermilion-wood garden arch bridge across the front saddle!
-    const westKnoll = buildOrganicEyezmazeTerrace({
-      topR: 1.0, botR: 1.12, cliffH: hl.cliffH, grassH: hl.grassH, segments: 14, wobble: 0.06, seed: 5.1,
-      cliffHex: cliffDarkHex, grassHex: grassBrightHex, scaleX: hl.rx * 0.64, scaleZ: hl.rz * 1.02,
-    });
-    westKnoll.position.set(hl.cx - hl.rx * 0.38, hlBaseY, hl.cz + 0.04);
-    const eastKnoll = buildOrganicEyezmazeTerrace({
-      topR: 1.0, botR: 1.12, cliffH: hl.cliffH, grassH: hl.grassH, segments: 14, wobble: 0.06, seed: 8.7,
-      cliffHex: meta.cliffColor, grassHex: meta.grassColor, scaleX: hl.rx * 0.66, scaleZ: hl.rz * 0.98,
-    });
-    eastKnoll.position.set(hl.cx + hl.rx * 0.38, hlBaseY, hl.cz - 0.02);
-    // Recessed rocky creek valley in the middle (keeps back chalet flush while carving a visible split notch in front!)
-    const backBridgeDeck = buildOrganicEyezmazeTerrace({
-      topR: 1.0, botR: 1.06, cliffH: hl.cliffH, grassH: hl.grassH, segments: 10, wobble: 0.02, seed: 2.2,
-      cliffHex: cliffDarkHex, grassHex: grassBrightHex, scaleX: hl.rx * 0.44, scaleZ: hl.rz * 0.68,
-    });
-    backBridgeDeck.position.set(hl.cx + 0.16, hlBaseY, hl.cz - 0.32);
-    group.add(westKnoll, eastKnoll, backBridgeDeck);
+    // TWIN-CRESCENT 2ND TIER: Seamless single-mesh twin-knoll plateau with a clean front saddle notch
+    // right under the vermilion-wood garden arch bridge (ZERO overlapping cylinders / ZERO Z-fighting!)
+    const twinHighlandRadius = (ang: number, r: number) => {
+      let dSouth = ang - Math.PI / 2;
+      while (dSouth > Math.PI) dSouth -= Math.PI * 2;
+      while (dSouth < -Math.PI) dSouth += Math.PI * 2;
+      const frontNotch = 0.28 * Math.exp(-(dSouth * dSouth) / (2 * 0.30 * 0.30));
+      const twinWing = 0.045 * Math.cos(2 * ang);
+      const wobble = 0.022 * Math.sin(ang * 3 + 5.1) + 0.012 * Math.cos(ang * 5 - 3.2);
+      return r * (1 + twinWing - frontNotch + wobble);
+    };
 
-    // Bold arched vermilion-wood garden bridge spanning the front cliff notch between the two knolls!
+    const unifiedHighland = buildOrganicEyezmazeTerrace({
+      topR: 1.0,
+      botR: 1.11,
+      cliffH: hl.cliffH,
+      grassH: hl.grassH,
+      segments: 24,
+      wobble: 0.02,
+      seed: 5.1,
+      cliffHex: cliffDarkHex,
+      grassHex: grassBrightHex,
+      scaleX: hl.rx,
+      scaleZ: hl.rz,
+      radiusFn: twinHighlandRadius,
+    });
+    unifiedHighland.position.set(hl.cx, hlBaseY, hl.cz);
+    group.add(unifiedHighland);
+
+    // Bold arched vermilion-wood garden bridge spanning the front cliff notch cleanly!
     const brWood = new THREE.MeshToonMaterial({ color: 0xc95238, gradientMap: getEyezmazeToonGradient() });
     const brDeck = new THREE.MeshToonMaterial({ color: 0xdfb27c, gradientMap: getEyezmazeToonGradient() });
     const archSpan = new THREE.Group();
@@ -1778,7 +1822,7 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
       rail.position.set(0, 0.64, rz);
       archSpan.add(rail);
     });
-    archSpan.position.set(hl.cx - 0.04, 0, hl.cz + hl.rz * 0.78);
+    archSpan.position.set(hl.cx - 0.02, 0, hl.cz + hl.rz * 0.78);
     group.add(archSpan);
   } else if (bp.highlandStyle === "cloud-stepped") {
     // FLOATING-CLOUD: Crisp White-Marble Octagonal Sky Temple Terrace + Big Glowing Sky-Crystals & Cloud Balconies!
@@ -1797,19 +1841,19 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     octGrass.position.set(hl.cx, hl.topY - 0.05, hl.cz);
     group.add(octBase, octCornice, octGrass);
 
-    // Big bold glowing sky-blue crystals & hovering cloud balconies along the white temple rim!
+    // 4 Glowing sky-blue crystals & cloud balconies cleanly centered along the front south temple wall (100% clear of railway & portals!)
     const cMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() });
     const puffMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: getEyezmazeToonGradient() });
-    for (let i = 0; i < 6; i++) {
-      const a = 0.28 + (i / 5) * (Math.PI - 0.56);
-      const px = hl.cx + Math.cos(a) * (hl.rx * 1.02);
-      const pz = hl.cz + Math.sin(a) * (hl.rz * 1.02);
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), cMat);
-      crystal.scale.set(0.75, 1.55, 0.75);
+    for (let i = 0; i < 4; i++) {
+      const a = 0.92 + (i / 3) * (Math.PI - 1.84);
+      const px = hl.cx + Math.cos(a) * (hl.rx * 0.94);
+      const pz = hl.cz + Math.sin(a) * (hl.rz * 0.94);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), cMat);
+      crystal.scale.set(0.75, 1.5, 0.75);
       crystal.position.set(px, 0.68, pz);
-      const cloud = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), puffMat);
-      cloud.scale.set(1.3, 0.52, 1.05);
-      cloud.position.set(px, 0.49, pz + 0.12);
+      const cloud = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), puffMat);
+      cloud.scale.set(1.22, 0.50, 1.0);
+      cloud.position.set(px, 0.49, pz + 0.06);
       group.add(crystal, cloud);
     }
   } else if (bp.highlandStyle === "mesa-stepped") {
@@ -1818,8 +1862,8 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     const orangeMat = new THREE.MeshToonMaterial({ color: 0xd97542, gradientMap: getEyezmazeToonGradient() });
     const ochreMat = new THREE.MeshToonMaterial({ color: 0xeb9f56, gradientMap: getEyezmazeToonGradient() });
     const mesaTopMat = new THREE.MeshToonMaterial({ color: grassBrightHex, gradientMap: getEyezmazeToonGradient() });
-    const w = hl.rx * 2.02;
-    const d = hl.rz * 1.88;
+    const w = hl.rx * 1.82;
+    const d = hl.rz * 1.62;
 
     const step1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.22, d * 1.08), terraMat);
     step1.position.set(hl.cx, 0.56, hl.cz);
@@ -1892,13 +1936,14 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
   } else if (bp.highlandStyle === "basalt-fort") {
     // VOLCANIC-HOTSPRING: Bold Chunky Hexagonal Dark-Basalt Bastion + 2 Terraced Steaming Onsen Tubs Built Into the Cliff!
     mountLobe(hl, 8, 0.015, false);
-    const colGeo = new THREE.CylinderGeometry(0.30, 0.34, 0.58, 6);
-    for (let i = 0; i < 10; i++) {
-      const a = 0.20 + (i / 9) * (Math.PI - 0.40);
-      const hSc = 0.76 + (i % 3) * 0.16;
+    // 4 Chunky Hexagonal Dark-Basalt Bastion Columns cleanly along the front south face (100% clear of railway & portals!)
+    const colGeo = new THREE.CylinderGeometry(0.26, 0.30, 0.58, 6);
+    for (let i = 0; i < 4; i++) {
+      const a = 0.96 + (i / 3) * (Math.PI - 2.16);
+      const hSc = 0.78 + (i % 2) * 0.14;
       const col = new THREE.Mesh(colGeo, i % 2 === 0 ? cliffDarkMat : cliffMat);
       col.scale.set(1, hSc, 1);
-      col.position.set(hl.cx + Math.cos(a) * (hl.rx * 1.01), 0.45 + 0.26 * hSc, hl.cz + Math.sin(a) * (hl.rz * 1.01));
+      col.position.set(hl.cx + Math.cos(a) * (hl.rx * 0.94), 0.45 + 0.26 * hSc, hl.cz + Math.sin(a) * (hl.rz * 0.94));
       group.add(col);
     }
     // 2 Terraced Steaming Emerald Onsen Pools nestled into the front basalt cliff wall!
@@ -1931,11 +1976,11 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     const cap1 = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.08, 0.14, 6), snowCapMat);
     cap1.scale.set(hl.rx * 1.02, 1, hl.rz * 1.02);
     cap1.position.set(hl.cx, hl.topY - 0.07, hl.cz);
-    // Overlapping angular crystal buttress slab on the front-left!
-    const slab2 = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.92, 0.44, 5), iceLightMat);
-    slab2.position.set(hl.cx - 1.15, 0.67, hl.cz + 0.72);
-    const cap2 = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.80, 0.10, 5), snowCapMat);
-    cap2.position.set(hl.cx - 1.15, 0.91, hl.cz + 0.72);
+    // Stepped angular crystal buttress slab tucked cleanly inside the SW rim (zero railway/portal clipping!)
+    const slab2 = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.66, 0.38, 5), iceLightMat);
+    slab2.position.set(hl.cx - 0.95, 0.62, hl.cz + 0.52);
+    const cap2 = new THREE.Mesh(new THREE.CylinderGeometry(0.59, 0.61, 0.10, 5), snowCapMat);
+    cap2.position.set(hl.cx - 0.95, 0.84, hl.cz + 0.52);
     group.add(slab1, cap1, slab2, cap2);
 
     // Bold, unmistakable hanging cyan icicles all along the front snow cornice!
@@ -1959,8 +2004,8 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     const darkArchMat = new THREE.MeshBasicMaterial({ color: 0x3b2110 });
     darkArchMat.userData = { outlineParameters: { visible: false } };
 
-    const w = hl.rx * 2.02;
-    const d = hl.rz * 1.88;
+    const w = hl.rx * 1.82;
+    const d = hl.rz * 1.62;
     const baseBox = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.26, d * 1.06), sandWallMat);
     baseBox.position.set(hl.cx, 0.58, hl.cz);
     const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 0.26, d * 0.98), sandTrimMat);
@@ -2048,6 +2093,8 @@ export function buildArchetypeMountain3D(
       const rr = rTop + (rBot - rTop) * Math.pow(1 - t, flare);
       profile.push(new THREE.Vector2(Math.max(0.015, rr), t * height));
     }
+    // Always close the summit cap cleanly to r=0 so NO mountain peak ever has a hollow open top!
+    profile.push(new THREE.Vector2(0.001, height));
     const geo = new THREE.LatheGeometry(profile, radialSegs);
     const nonIdx = geo.toNonIndexed();
     const pos = nonIdx.attributes.position;
@@ -2100,7 +2147,7 @@ export function buildArchetypeMountain3D(
       new THREE.MeshBasicMaterial({ color: 0x452212 })
     );
     craterHole.rotation.x = -Math.PI / 2;
-    craterHole.position.y = h - 0.03;
+    craterHole.position.y = h + 0.008;
     craterHole.material.userData = { outlineParameters: { visible: false } };
     g.add(cone, craterRim, craterHole);
   } else if (shape === "red-butte") {
@@ -2130,21 +2177,47 @@ export function buildArchetypeMountain3D(
     capGrass.position.y = h + 0.01;
     g.add(t1, t2, t3, capGrass);
   } else if (shape === "sky-crystal") {
-    // 3. FLOATING-CLOUD: Carved Stone Pedestal Cradling a Clean Faceted Sky-Crystal Spire + Floating Halo!
-    const baseRock = makeFlaredCone(baseR * 0.90, baseR * 0.44, h * 0.42, 0xa8927a, 3.2, 1.3);
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(baseR * 0.42, 0),
-      new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() })
+    // 3. FLOATING-CLOUD: Solid Sculpted Stone Peak + White-Marble Crystal Pedestal + Side Crystal Prongs + Gleaming Sky-Crystal Spire!
+    const pedH = h * 0.46;
+    const baseRock = makeFlaredCone(baseR * 0.90, baseR * 0.44, pedH, 0xa8927a, 3.2, 1.3);
+
+    const marbleMat = new THREE.MeshToonMaterial({ color: 0xf1f5f9, gradientMap: getEyezmazeToonGradient() });
+    const crystalMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() });
+    const crystalLightMat = new THREE.MeshToonMaterial({ color: 0x7dd3fc, gradientMap: getEyezmazeToonGradient() });
+
+    // Solid white-marble altar cap sealing the summit + glowing cyan energy socket!
+    const altarCap = new THREE.Mesh(new THREE.CylinderGeometry(baseR * 0.48, baseR * 0.44, 0.14, 10), marbleMat);
+    altarCap.position.y = pedH + 0.05;
+    const glowSocket = new THREE.Mesh(
+      new THREE.CylinderGeometry(baseR * 0.30, baseR * 0.34, 0.06, 12),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
     );
-    crystal.scale.set(0.84, 1.65, 0.84);
-    crystal.position.y = h * 0.72;
+    (glowSocket.material as THREE.Material).userData = { outlineParameters: { visible: false } };
+    glowSocket.position.y = pedH + 0.13;
+
+    // 4 sculpted smaller side-crystal prongs cradling the main spire
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const prong = new THREE.Mesh(new THREE.OctahedronGeometry(baseR * 0.18, 0), crystalLightMat);
+      prong.scale.set(0.65, 1.55, 0.65);
+      prong.position.set(Math.cos(a) * baseR * 0.31, pedH + 0.24, Math.sin(a) * baseR * 0.31);
+      prong.rotation.z = -Math.cos(a) * 0.34;
+      prong.rotation.x = Math.sin(a) * 0.34;
+      g.add(prong);
+    }
+
+    // Tall gleaming faceted main Sky-Crystal Spire seated cleanly into the glowing socket!
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(baseR * 0.40, 0), crystalMat);
+    crystal.scale.set(0.84, 1.72, 0.84);
+    crystal.position.y = pedH + 0.62;
+
     const halo = new THREE.Mesh(
       new THREE.TorusGeometry(baseR * 0.48, 0.048, 8, 18),
       new THREE.MeshToonMaterial({ color: 0xe0f2fe, gradientMap: getEyezmazeToonGradient() })
     );
     halo.rotation.x = Math.PI / 2 + 0.22;
-    halo.position.y = h * 0.66;
-    g.add(baseRock, crystal, halo);
+    halo.position.y = pedH + 0.56;
+    g.add(baseRock, altarCap, glowSocket, crystal, halo);
   } else if (shape === "tropical-piton") {
     // 4. ATOLL-RING: Rounded Velvet-Emerald Twin Volcanic Pitons (Bora Bora!)
     const dome1 = new THREE.Mesh(
@@ -2171,7 +2244,7 @@ export function buildArchetypeMountain3D(
       new THREE.MeshBasicMaterial({ color: 0xff6b2b })
     );
     lavaPool.rotation.x = -Math.PI / 2;
-    lavaPool.position.y = h - 0.02;
+    lavaPool.position.y = h + 0.008;
     lavaPool.material.userData = { outlineParameters: { visible: false } };
     const puffMat = new THREE.MeshBasicMaterial({ color: 0xfff1e6, transparent: true, opacity: 0.72 });
     puffMat.userData = { outlineParameters: { visible: false } };
@@ -4063,12 +4136,17 @@ export function buildRailwayTrack3D(archetype: IslandArchetype): THREE.Group {
     roughness: 0.78,
   });
 
-  // Build twin curved metallic rails slightly offset left/right of the centerline
+  // Build twin curved metallic rails strictly along the exposed portal-to-portal arc
+  // (tucked 0.12 rad neatly inside each dark tunnel mouth so rails NEVER poke out behind cliffs!)
+  const bp = getIslandBlueprint(archetype);
+  const [eastPortalAng, westPortalAng] = bp.railway.portalAngles;
+  const arcStart = eastPortalAng - 0.12;
+  const arcEnd = westPortalAng + Math.PI * 2 + 0.12;
   const leftPts: THREE.Vector3[] = [];
   const rightPts: THREE.Vector3[] = [];
-  const segs = 72;
+  const segs = 64;
   for (let i = 0; i <= segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
+    const a = arcStart + (i / segs) * (arcEnd - arcStart);
     const pt = getRailwayPoint(a, archetype);
     const nextPt = getRailwayPoint(a + 0.02, archetype);
     const dir = nextPt.clone().sub(pt).normalize();
@@ -4079,11 +4157,11 @@ export function buildRailwayTrack3D(archetype: IslandArchetype): THREE.Group {
   }
 
   const leftRail = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts, true), 96, 0.022, 6, true),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftPts, false), 88, 0.022, 6, false),
     railMat
   );
   const rightRail = new THREE.Mesh(
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts, true), 96, 0.022, 6, true),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightPts, false), 88, 0.022, 6, false),
     railMat
   );
   track.add(leftRail, rightRail);
@@ -4134,19 +4212,22 @@ export function buildRailwayTrack3D(archetype: IslandArchetype): THREE.Group {
       track.add(deck);
 
       if (i % 2 === 0) {
-        const pierH = Math.max(0.06, pt.y - 0.45);
-        const pierColor =
-          archetype === "winter-glacier"
-            ? 0x7dd3fc
-            : archetype === "floating-cloud"
-            ? 0x38bdf8
-            : 0x703b14;
-        const pier = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.055, 0.075, pierH, 6),
-          new THREE.MeshToonMaterial({ color: pierColor, gradientMap: getEyezmazeToonGradient() })
-        );
-        pier.position.set(pt.x, 0.45 + pierH / 2, pt.z);
-        track.add(pier);
+        const deckBottomY = pt.y - 0.060;
+        if (deckBottomY > 0.468) {
+          const pierH = deckBottomY - 0.45;
+          const pierColor =
+            archetype === "winter-glacier"
+              ? 0x7dd3fc
+              : archetype === "floating-cloud"
+              ? 0x38bdf8
+              : 0x703b14;
+          const pier = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.055, 0.075, pierH, 6),
+            new THREE.MeshToonMaterial({ color: pierColor, gradientMap: getEyezmazeToonGradient() })
+          );
+          pier.position.set(pt.x, 0.45 + pierH / 2, pt.z);
+          track.add(pier);
+        }
       }
     } else {
       const sl = new THREE.Mesh(sleeperGeo, themedSleeperMat);
@@ -5008,6 +5089,7 @@ export function buildContextualMicroDecor3D(opts: {
   hasWildflowers: boolean;
   hasStreetLamps: boolean;
   hasBeachDetails: boolean;
+  hasFestiveBunting?: boolean;
   isNightOrSunset: boolean;
 }): THREE.Group {
   const g = new THREE.Group();
@@ -5054,6 +5136,56 @@ export function buildContextualMicroDecor3D(opts: {
     });
   }
 
+  // Secret Recipe / Era-4 3D Reward: EYEZMAZE-style celebratory colorful pennant bunting across the front plaza!
+  if (opts.hasFestiveBunting && SCENE_LAYOUT.streetLamps.length >= 2) {
+    const [lampA, lampB] = SCENE_LAYOUT.streetLamps;
+    // If street lamps aren't unlocked yet, erect two neat wooden banner posts at the collision-verified lamp spots
+    if (!opts.hasStreetLamps) {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 });
+      [lampA, lampB].forEach(({ x: lx, z: lz }) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.54, 8), woodMat);
+        post.position.set(lx, 0.72, lz);
+        g.add(post);
+      });
+    }
+
+    const startPt = new THREE.Vector3(lampA.x, 0.96, lampA.z);
+    const endPt = new THREE.Vector3(lampB.x, 0.96, lampB.z);
+    const midPt = new THREE.Vector3(
+      (lampA.x + lampB.x) * 0.5,
+      0.89,
+      (lampA.z + lampB.z) * 0.5
+    );
+    const curve = new THREE.QuadraticBezierCurve3(startPt, midPt, endPt);
+    const cordGeo = new THREE.TubeGeometry(curve, 18, 0.0085, 6, false);
+    const cordMat = new THREE.MeshBasicMaterial({ color: 0x3b2f26 });
+    const cord = new THREE.Mesh(cordGeo, cordMat);
+    disableOutlineOnObject(cord);
+    g.add(cord);
+
+    const pennantColors = [0xff5d73, 0xffd166, 0x38bdf8, 0x84cc16, 0xc084fc, 0xfb923c];
+    const flagGeo = new THREE.ConeGeometry(0.052, 0.115, 3);
+    const flagCount = 9;
+    for (let i = 0; i < flagCount; i++) {
+      const t = (i + 0.65) / (flagCount + 0.3);
+      const pt = curve.getPoint(t);
+      const tan = curve.getTangent(t);
+      const flagMat = new THREE.MeshStandardMaterial({
+        color: pennantColors[i % pennantColors.length],
+        emissive: opts.isNightOrSunset ? pennantColors[i % pennantColors.length] : 0x000000,
+        emissiveIntensity: opts.isNightOrSunset ? 0.35 : 0,
+        roughness: 0.4,
+      });
+      const flag = new THREE.Mesh(flagGeo, flagMat);
+      // Point triangle tip downward below the cord
+      flag.rotation.z = Math.PI;
+      flag.rotation.y = Math.atan2(-tan.z, tan.x);
+      flag.scale.set(1.0, 1.0, 0.28);
+      flag.position.set(pt.x, pt.y - 0.058, pt.z);
+      g.add(flag);
+    }
+  }
+
   if (opts.hasBeachDetails) {
     const starMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.4 });
     const pebbleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
@@ -5064,6 +5196,636 @@ export function buildContextualMicroDecor3D(opts: {
     peb.scale.set(1.3, 0.5, 1.0);
     peb.position.set(-0.92, 0.46, 3.45);
     g.add(star, peb);
+  }
+
+  return g;
+}
+
+/**
+ * =========================================================================
+ * 4-AXIS DNA & RECIPE SCENE EVOLUTIONS (Original EYEZMAZE GROW Island Tribute!)
+ * 1. Blue Mini Trolley (Stage 2 Camp Railcar — iconic round blue car w/ red antenna!)
+ * 2. Bullet Express Train (Stage 4 High-Urban Shinkansen w/ neon light strip!)
+ * 3. Waterfall Rainbow Arch (Wilderness / National Parks sky rainbow!)
+ * 4. Origami Paper Planes + Dusk/Aurora Sky Lanterns (Story / Campus Memory!)
+ * 5. Vintage Red Propeller Biplane w/ Cloud Trail (Voyage / Globe Trotter!)
+ * 6. Secret Mini UFO w/ Pulsing Tractor Beam (6/6 Recipes / LV.18 MAX!)
+ * =========================================================================
+ */
+
+/** Stage 2 Rail Evolution: Classic EYEZMAZE plump sky-blue railcar with bobbing red antenna */
+export function buildBlueTrolley3D(): {
+  group: THREE.Group;
+  wheels: THREE.Mesh[];
+  chimneyTip: THREE.Vector3 | null;
+} {
+  const g = new THREE.Group();
+  const wheels: THREE.Mesh[] = [];
+
+  const skyBlue = clayMat(0x38bdf8, 0.3, 0.5);
+  const deepBlue = clayMat(0x0284c7, 0.35, 0.45);
+  const windowCream = clayMat(0xe0f2fe, 0.2, 0.65);
+  const darkMetal = clayMat(0x1e293b, 0.35, 0.45);
+  const redDot = clayMat(0xef4444, 0.25, 0.6);
+  const headGlow = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.72,
+    roughness: 0.2,
+  });
+
+  // Compact chassis
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.42), darkMetal);
+  chassis.position.set(0, 0.095, 0);
+  g.add(chassis);
+
+  // Cute plump egg-like sky-blue beetle body (just like original GROW Island!)
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 12), skyBlue);
+  body.scale.set(0.86, 0.78, 1.28);
+  body.position.set(0, 0.21, 0);
+  g.add(body);
+
+  // Lower trim skirt
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.065, 0.38), deepBlue);
+  skirt.position.set(0, 0.145, 0);
+  g.add(skirt);
+
+  // Friendly front panoramic windshield (+Z)
+  const windshield = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10), windowCream);
+  windshield.scale.set(0.95, 0.68, 0.55);
+  windshield.position.set(0, 0.255, 0.14);
+  g.add(windshield);
+
+  // Two cute warm headlights
+  [-0.085, 0.085].forEach((hx) => {
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), headGlow);
+    hl.position.set(hx, 0.175, 0.22);
+    g.add(hl);
+  });
+
+  // Signature red bobble antenna on roof
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.12, 6), darkMetal);
+  rod.position.set(0, 0.39, -0.02);
+  const bobble = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), redDot);
+  bobble.position.set(0, 0.455, -0.02);
+  g.add(rod, bobble);
+
+  // 4 chunky wheels matching railway gauge
+  const wheelGeo = new THREE.CylinderGeometry(0.066, 0.066, 0.04, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const wheelPositions: [number, number, number][] = [
+    [-0.14, 0.066, 0.13],
+    [0.14, 0.066, 0.13],
+    [-0.14, 0.066, -0.13],
+    [0.14, 0.066, -0.13],
+  ];
+  wheelPositions.forEach(([wx, wy, wz]) => {
+    const w = new THREE.Mesh(wheelGeo, darkMetal);
+    w.position.set(wx, wy, wz);
+    g.add(w);
+    wheels.push(w);
+  });
+
+  g.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
+
+  return { group: g, wheels, chimneyTip: null };
+}
+
+/** Stage 4 High-Urban Rail Evolution: Sleek EYEZMAZE Shinkansen / Bullet Express Loco */
+export function buildBulletExpressLoco3D(isNightOrSunset = false): {
+  group: THREE.Group;
+  wheels: THREE.Mesh[];
+  chimneyTip: THREE.Vector3 | null;
+} {
+  const g = new THREE.Group();
+  const wheels: THREE.Mesh[] = [];
+
+  const pearlWhite = clayMat(0xf8fafc, 0.24, 0.55);
+  const cobalt = clayMat(0x0284c7, 0.28, 0.52);
+  const coralStripe = clayMat(0xf43f5e, 0.28, 0.5);
+  const darkMetal = clayMat(0x1e293b, 0.34, 0.48);
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: isNightOrSunset ? 0.55 : 0.2,
+    roughness: 0.15,
+  });
+  const neonStrip = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x38bdf8,
+    emissiveIntensity: isNightOrSunset ? 1.55 : 0.65,
+    roughness: 0.2,
+  });
+  const warmWin = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfacc15,
+    emissiveIntensity: isNightOrSunset ? 1.2 : 0.55,
+    roughness: 0.2,
+  });
+
+  // Low aerodynamic bogie chassis
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.06, 0.6), darkMetal);
+  chassis.position.set(0, 0.095, -0.02);
+  g.add(chassis);
+
+  // Main sleek pearl-white fuselage
+  const fuselage = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.22, 0.46), pearlWhite);
+  fuselage.position.set(0, 0.22, -0.07);
+  g.add(fuselage);
+
+  // Smooth rounded aerodynamic roof
+  const roof = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.138, 0.138, 0.46, 14, 1, false, 0, Math.PI),
+    pearlWhite
+  );
+  roof.rotation.z = Math.PI / 2;
+  roof.rotation.y = Math.PI / 2;
+  roof.scale.set(1, 0.44, 1);
+  roof.position.set(0, 0.33, -0.07);
+  g.add(roof);
+
+  // Iconic sloped Shinkansen bullet nose (+Z)
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.138, 16, 12), pearlWhite);
+  nose.scale.set(1.0, 0.96, 1.85);
+  nose.position.set(0, 0.205, 0.16);
+  g.add(nose);
+
+  // Cobalt nose band & coral speed stripe
+  const noseStripe = new THREE.Mesh(new THREE.BoxGeometry(0.286, 0.048, 0.54), cobalt);
+  noseStripe.position.set(0, 0.175, -0.01);
+  const accent = new THREE.Mesh(new THREE.BoxGeometry(0.288, 0.022, 0.5), coralStripe);
+  accent.position.set(0, 0.135, -0.03);
+  g.add(noseStripe, accent);
+
+  // Glowing cyan LED speed strip along both flanks
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.292, 0.018, 0.44), neonStrip);
+  led.position.set(0, 0.21, -0.05);
+  g.add(led);
+
+  // Panoramic wrap-around cockpit visor (+Z)
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10), visorMat);
+  visor.scale.set(0.95, 0.56, 0.92);
+  visor.position.set(0, 0.275, 0.14);
+  g.add(visor);
+
+  // Glowing side windows
+  [-0.18, -0.04].forEach((wz) => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.288, 0.068, 0.095), warmWin);
+    win.position.set(0, 0.275, wz);
+    g.add(win);
+  });
+
+  // Compact aerodynamic roof fin / pantograph
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.12), cobalt);
+  fin.position.set(0, 0.4, -0.14);
+  g.add(fin);
+
+  // Dual glowing bullet headlights
+  [-0.075, 0.075].forEach((hx) => {
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), neonStrip);
+    hl.position.set(hx, 0.175, 0.36);
+    g.add(hl);
+  });
+
+  // 4 sleek dark-rimmed wheels
+  const wheelGeo = new THREE.CylinderGeometry(0.064, 0.064, 0.04, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const wheelPositions: [number, number, number][] = [
+    [-0.14, 0.064, 0.16],
+    [0.14, 0.064, 0.16],
+    [-0.14, 0.064, -0.17],
+    [0.14, 0.064, -0.17],
+  ];
+  wheelPositions.forEach(([wx, wy, wz]) => {
+    const w = new THREE.Mesh(wheelGeo, darkMetal);
+    w.position.set(wx, wy, wz);
+    g.add(w);
+    wheels.push(w);
+  });
+
+  g.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
+
+  return { group: g, wheels, chimneyTip: null };
+}
+
+/** Matching sleek passenger coach for Stage 4 Bullet Express */
+export function buildBulletExpressCar3D(isNightOrSunset = false): {
+  group: THREE.Group;
+  wheels: THREE.Mesh[];
+} {
+  const g = new THREE.Group();
+  const wheels: THREE.Mesh[] = [];
+
+  const pearlWhite = clayMat(0xf8fafc, 0.24, 0.55);
+  const cobalt = clayMat(0x0284c7, 0.28, 0.52);
+  const coralStripe = clayMat(0xf43f5e, 0.28, 0.5);
+  const darkMetal = clayMat(0x1e293b, 0.34, 0.48);
+  const neonStrip = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x38bdf8,
+    emissiveIntensity: isNightOrSunset ? 1.45 : 0.6,
+    roughness: 0.2,
+  });
+  const warmWin = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfacc15,
+    emissiveIntensity: isNightOrSunset ? 1.15 : 0.55,
+    roughness: 0.2,
+  });
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.265, 0.06, 0.56), darkMetal);
+  chassis.position.set(0, 0.095, 0);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.275, 0.22, 0.54), pearlWhite);
+  body.position.set(0, 0.22, 0);
+  const roof = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.138, 0.138, 0.54, 14, 1, false, 0, Math.PI),
+    pearlWhite
+  );
+  roof.rotation.z = Math.PI / 2;
+  roof.rotation.y = Math.PI / 2;
+  roof.scale.set(1, 0.44, 1);
+  roof.position.set(0, 0.33, 0);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.048, 0.545), cobalt);
+  stripe.position.set(0, 0.175, 0);
+  const accent = new THREE.Mesh(new THREE.BoxGeometry(0.287, 0.02, 0.545), coralStripe);
+  accent.position.set(0, 0.135, 0);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.016, 0.52), neonStrip);
+  led.position.set(0, 0.21, 0);
+  g.add(chassis, body, roof, stripe, accent, led);
+
+  [-0.16, 0.0, 0.16].forEach((wz) => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.286, 0.068, 0.105), warmWin);
+    win.position.set(0, 0.275, wz);
+    g.add(win);
+  });
+
+  const wheelGeo = new THREE.CylinderGeometry(0.064, 0.064, 0.04, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const wheelPositions: [number, number, number][] = [
+    [-0.14, 0.064, 0.16],
+    [0.14, 0.064, 0.16],
+    [-0.14, 0.064, -0.16],
+    [0.14, 0.064, -0.16],
+  ];
+  wheelPositions.forEach(([wx, wy, wz]) => {
+    const w = new THREE.Mesh(wheelGeo, darkMetal);
+    w.position.set(wx, wy, wz);
+    g.add(w);
+    wheels.push(w);
+  });
+
+  g.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
+
+  return { group: g, wheels };
+}
+
+/** Wilderness / National Parks Evolution: Soft Studio-Ghibli Pastel Rainbow Arch behind the peak */
+export function buildWaterfallRainbow3D(): THREE.Group {
+  const g = new THREE.Group();
+  const bands: [number, number][] = [
+    [1.82, 0xff6b8b],
+    [1.75, 0xffb347],
+    [1.68, 0xfde047],
+    [1.61, 0x4ade80],
+    [1.54, 0x38bdf8],
+  ];
+  bands.forEach(([r, col]) => {
+    const arc = new THREE.Mesh(
+      new THREE.TorusGeometry(r, 0.038, 8, 36, Math.PI),
+      new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+      })
+    );
+    g.add(arc);
+  });
+
+  // Soft tiny cloud puffs cradling both ends of the rainbow
+  const puffMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  [-1.68, 1.68].forEach((ex) => {
+    const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), puffMat);
+    p1.scale.set(1.3, 0.75, 0.85);
+    p1.position.set(ex, 0.02, 0);
+    const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), puffMat);
+    p2.position.set(ex + (ex > 0 ? 0.15 : -0.15), -0.02, 0.04);
+    g.add(p1, p2);
+  });
+
+  disableOutlineOnObject(g);
+  return g;
+}
+
+/** Story / Campus Memory Evolution: Gliding Origami Paper Planes + Dusk/Aurora Floating Sky Lanterns */
+export function buildPaperPlanesAndLanterns3D(isNightOrSunset: boolean): {
+  group: THREE.Group;
+  planes: THREE.Group[];
+  lanterns: THREE.Group[];
+} {
+  const group = new THREE.Group();
+  const planes: THREE.Group[] = [];
+  const lanterns: THREE.Group[] = [];
+
+  const paperMat = clayMat(0xfffef7, 0.4, 0.2);
+  const accentCols = [0xf472b6, 0x38bdf8, 0xfbbf24];
+
+  for (let i = 0; i < 3; i++) {
+    const pg = new THREE.Group();
+    // Folded origami dart wing (+Z forward)
+    const wingGeo = new THREE.ConeGeometry(0.13, 0.34, 3);
+    wingGeo.rotateX(Math.PI / 2);
+    const wing = new THREE.Mesh(wingGeo, paperMat);
+    wing.scale.set(1.25, 0.24, 1.0);
+    const keel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, 0.055, 0.24),
+      clayMat(accentCols[i % accentCols.length], 0.35, 0.25)
+    );
+    keel.position.set(0, -0.02, -0.02);
+    pg.add(wing, keel);
+    group.add(pg);
+    planes.push(pg);
+  }
+
+  // Warm glowing paper sky lanterns (shown in sunset & aurora skies!)
+  const lanternShellMat = new THREE.MeshBasicMaterial({
+    color: 0xfdba74,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+  const lanternCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 6; i++) {
+    const lg = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.048, 0.135, 10), lanternShellMat);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), lanternCoreMat);
+    core.position.y = -0.025;
+    lg.add(shell, core);
+    disableOutlineOnObject(lg);
+    lg.visible = isNightOrSunset;
+    group.add(lg);
+    lanterns.push(lg);
+  }
+
+  return { group, planes, lanterns };
+}
+
+/** Voyage / Globe-Trotter Evolution: Cute EYEZMAZE Vintage Red-and-Cream Propeller Biplane */
+export function buildPropellerPlane3D(): {
+  group: THREE.Group;
+  planeRoot: THREE.Group;
+  propeller: THREE.Object3D;
+  puffs: THREE.Mesh[];
+} {
+  const group = new THREE.Group();
+  const planeRoot = new THREE.Group();
+
+  const redBody = clayMat(0xef4444, 0.26, 0.52);
+  const creamWing = clayMat(0xfffbeb, 0.34, 0.35);
+  const sunnyYellow = clayMat(0xfde047, 0.3, 0.42);
+  const darkMetal = clayMat(0x334155, 0.35, 0.48);
+
+  // Plump fuselage (+Z nose)
+  const fuselage = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.34, 8, 14), redBody);
+  fuselage.rotation.x = Math.PI / 2;
+  planeRoot.add(fuselage);
+
+  // Double biplane wings
+  const lowerWing = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.028, 0.15), creamWing);
+  lowerWing.position.set(0, -0.03, 0.06);
+  const upperWing = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.028, 0.15), creamWing);
+  upperWing.position.set(0, 0.135, 0.08);
+  planeRoot.add(lowerWing, upperWing);
+
+  // Wing struts
+  [-0.22, 0.22].forEach((sx) => {
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.165, 6), darkMetal);
+    strut.position.set(sx, 0.052, 0.07);
+    planeRoot.add(strut);
+  });
+
+  // Tail fin & stabilizer
+  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.15, 0.12), sunnyYellow);
+  tailFin.position.set(0, 0.09, -0.22);
+  const tailWing = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.024, 0.09), creamWing);
+  tailWing.position.set(0, 0.03, -0.22);
+  planeRoot.add(tailFin, tailWing);
+
+  // Tiny Onky pilot peeking out of open cockpit!
+  const pilotHead = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), sunnyYellow);
+  pilotHead.position.set(0, 0.105, -0.03);
+  planeRoot.add(pilotHead);
+
+  // Front spinning propeller
+  const propeller = new THREE.Group();
+  propeller.position.set(0, 0, 0.295);
+  const hub = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), sunnyYellow);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.028, 0.014), darkMetal);
+  propeller.add(hub, blade);
+  planeRoot.add(propeller);
+
+  planeRoot.scale.setScalar(0.82);
+  group.add(planeRoot);
+
+  // 5 trailing cloud puffs in world space inside `group`
+  const puffs: THREE.Mesh[] = [];
+  const puffGeo = new THREE.SphereGeometry(0.072, 8, 6);
+  for (let i = 0; i < 5; i++) {
+    const pMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: Math.max(0.16, 0.62 - i * 0.1),
+      depthWrite: false,
+    });
+    const puff = new THREE.Mesh(puffGeo, pMat);
+    disableOutlineOnObject(puff);
+    group.add(puff);
+    puffs.push(puff);
+  }
+
+  return { group, planeRoot, propeller, puffs };
+}
+
+/** 6/6 Secret Recipe / LV.18 MAX Evolution: EYEZMAZE Classic Mini UFO Tribute ("Congratu-Alien-s!") */
+export function buildMiniUfo3D(): {
+  group: THREE.Group;
+  ring: THREE.Group;
+  beam: THREE.Mesh;
+} {
+  const group = new THREE.Group();
+
+  const silverHull = clayMat(0xe2e8f0, 0.22, 0.6);
+  const mintTrim = clayMat(0x34d399, 0.28, 0.5);
+  const alienGreen = clayMat(0xa3e635, 0.3, 0.45);
+  const domeMat = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 0.28,
+    transparent: true,
+    opacity: 0.52,
+    roughness: 0.12,
+  });
+
+  // Main saucer disc
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 12), silverHull);
+  hull.scale.set(1.0, 0.32, 1.0);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.052, 10, 24), mintTrim);
+  rim.rotation.x = Math.PI / 2;
+  group.add(hull, rim);
+
+  // Cute tiny lime-green chibi Onky alien inside the cockpit dome!
+  const alien = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), alienGreen);
+  alien.position.set(0, 0.14, 0);
+  group.add(alien);
+
+  // Translucent cyan glass dome (no black outline!)
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    domeMat
+  );
+  dome.position.set(0, 0.06, 0);
+  disableOutlineOnObject(dome);
+  group.add(dome);
+
+  // Spinning colorful pastel rim lights
+  const ring = new THREE.Group();
+  const lightCols = [0xfef08a, 0xf472b6, 0x38bdf8, 0xa3e635, 0xfb923c, 0xc084fc];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.044, 8, 6),
+      new THREE.MeshBasicMaterial({ color: lightCols[i] })
+    );
+    bulb.position.set(Math.cos(a) * 0.41, 0.01, Math.sin(a) * 0.41);
+    ring.add(bulb);
+  }
+  group.add(ring);
+
+  // Soft pulsing translucent mint-cyan tractor beam below saucer
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0x67e8f9,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.62, 1.45, 18, 1, true), beamMat);
+  beam.position.set(0, -0.82, 0);
+  disableOutlineOnObject(beam);
+  group.add(beam);
+
+  return { group, ring, beam };
+}
+
+/**
+ * Outer Satellite Showcase Islet Pedestal (`islet-1`..`islet-4`, slots #15..#18):
+ * Materializes smoothly around the main island when >14 trips are placed (or user chooses an islet slot).
+ * Top surface sits cleanly at local `y = 0` so any 3D travel landmark sits flush right on top!
+ */
+export function buildSatelliteShowcaseIslet3D(archetype: IslandArchetype): THREE.Group {
+  const g = new THREE.Group();
+  const bp = getIslandBlueprint(archetype);
+
+  const isSky = bp.surroundings === "sky";
+  const isDesert = bp.surroundings === "desert";
+  const isGlacier = archetype === "winter-glacier";
+  const isVolcanic = archetype === "volcanic-hotspring";
+
+  const topColor = isGlacier
+    ? 0xf8fafc
+    : isDesert
+    ? 0xfde68a
+    : isVolcanic
+    ? 0x84cc16
+    : isSky
+    ? 0x7ee078
+    : 0x8cd61e;
+
+  const baseColor = isGlacier
+    ? 0x7dd3fc
+    : isDesert
+    ? 0xd97706
+    : isVolcanic
+    ? 0x475569
+    : isSky
+    ? 0xb89f86
+    : 0xa97c50;
+
+  const topMat = clayMat(topColor, 0.45, 0.25);
+  const baseMat = clayMat(baseColor, 0.55, 0.2);
+
+  // Flat lush showcase turf cap (top flush at y = 0.0!)
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.88, 0.16, 18), topMat);
+  cap.position.y = -0.08;
+  g.add(cap);
+
+  if (isSky) {
+    // Floating rock spire + glowing cyan levitation crystal underneath!
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.84, 1.25, 10), baseMat);
+    cone.rotation.x = Math.PI;
+    cone.position.y = -0.76;
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.16, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.55,
+        roughness: 0.2,
+      })
+    );
+    crystal.scale.set(0.8, 1.4, 0.8);
+    crystal.position.y = -1.48;
+    g.add(cone, crystal);
+  } else if (isDesert) {
+    // Chunky terracotta mesa pedestal resting cleanly on the desert dunes
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 1.02, 0.62, 12), baseMat);
+    plinth.position.y = -0.46;
+    g.add(plinth);
+  } else {
+    // Ocean / lake / glacier mini-island cliff plunging cleanly below waterline + cute foam ring!
+    const cliff = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.98, 0.72, 14), baseMat);
+    cliff.position.y = -0.5;
+    g.add(cliff);
+
+    const foam = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.18, 22),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.65,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.y = -0.58;
+    disableOutlineOnObject(foam);
+    g.add(foam);
   }
 
   return g;

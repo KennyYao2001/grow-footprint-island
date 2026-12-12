@@ -58,6 +58,6 @@ if (!report.passed) {
   console.log("\nAudit FAILED. Fix all negative-clearance overlaps before shipping.\n");
   process.exit(1);
 } else {
-  console.log("\n✅ ALL HARD RULES PASSED — ZERO 3D COLLISIONS ACROSS ALL 6 ISLAND ARCHETYPES!\n");
+  console.log("\n✅ ALL HARD RULES PASSED — ZERO 3D COLLISIONS ACROSS ALL 8 ISLAND ARCHETYPES!\n");
   process.exit(0);
 }

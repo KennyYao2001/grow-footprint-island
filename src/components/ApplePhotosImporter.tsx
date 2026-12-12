@@ -428,15 +428,36 @@ export default function ApplePhotosImporter({
       /\.(heic|heif)$/i.test(file.name);
     if (!isHeic) return file;
 
-    setStatusMsg("正在将 Apple HEIC 原图转为无损 JPEG...");
+    setStatusMsg("正在用 Apple 原生引擎无损转换 iPhone HEIC 原图...");
+    const newName = file.name.replace(/\.(heic|heif)$/i, ".jpg");
+
+    // 1. Prefer native macOS CoreImage conversion via `/api/upload?convert=jpeg`:
+    //    Supports 100% of iOS 17/18 24MP/48MP Display P3 & HDR HEICs that break browser `heic2any` WASM!
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload?convert=jpeg", {
+        method: "POST",
+        body: fd,
+      });
+      if (res.ok) {
+        const jpegBlob = await res.blob();
+        if (jpegBlob.size > 0) {
+          return new File([jpegBlob], newName, { type: "image/jpeg" });
+        }
+      }
+    } catch {
+      // Fall through to browser WASM fallback
+    }
+
+    // 2. Fallback: client-side `heic2any` WASM (for non-macOS hosts)
     const heic2any = (await import("heic2any")).default;
     const converted = await heic2any({
       blob: file,
       toType: "image/jpeg",
-      quality: 0.94,
+      quality: 0.9,
     });
     const blob = Array.isArray(converted) ? converted[0] : converted;
-    const newName = file.name.replace(/\.(heic|heif)$/i, ".jpg");
     return new File([blob], newName, { type: "image/jpeg" });
   };
 
@@ -532,12 +553,8 @@ export default function ApplePhotosImporter({
             tiff: true,
           });
           if (exif) {
-            const dt: Date | undefined = exif.DateTimeOriginal || exif.CreateDate;
-            if (dt instanceof Date && !Number.isNaN(dt.getTime())) {
-              const yyyy = dt.getFullYear();
-              const mm = String(dt.getMonth() + 1).padStart(2, "0");
-              setDate(`${yyyy}.${mm}`);
-            }
+            // Do NOT overwrite trip year/date from photo EXIF (camera clocks can be wrong);
+            // keep the active island year unless the user manually edits the date input!
             if (typeof exif.latitude === "number" && typeof exif.longitude === "number") {
               setLat(exif.latitude);
               setLng(exif.longitude);
