@@ -253,7 +253,17 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setSoundOn(next);
     growSound.setMasterEnabled(next);
     setBgmActive(growSound.isBgmRunning());
-    if (next) growSound.playPop();
+    if (next) {
+      growSound.playPop();
+      showWhisper(
+        growSound.isBgmRunning()
+          ? "🔊 已恢复声音与背景音乐"
+          : "🔊 已恢复互动音效",
+        2400
+      );
+    } else {
+      showWhisper("🔇 已静音全部背景音乐与音效", 2400);
+    }
   };
 
   const toggleBgm = () => {
@@ -262,9 +272,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setBgmActive(nowPlaying);
     if (nowPlaying) {
       if (!soundOn) setSoundOn(true);
-      showWhisper("🎵 已开启 GROW 岛原味背景音乐（会随岛屿等级动态丰富编曲！）", 3600);
+      showWhisper("🎵 已开启 GROW 岛原味背景音乐（会随岛屿等级动态丰富编曲！）", 3400);
     } else {
-      showWhisper("🔇 已暂停背景音乐", 2200);
+      showWhisper("🎵 已关闭背景音乐（互动音效保持开启）", 2600);
     }
   };
 
@@ -273,13 +283,19 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     growSound.setBgmLevel(island.totalLevel);
   }, [island.totalLevel]);
 
-  // Smoothly auto-start GROW BGM on first user gesture (satisfies browser autoplay policy)
-  // and politely pause when switching away from this browser tab.
+  // Auto-start GROW BGM strictly ONCE on the first non-audio user gesture (if user hasn't manually muted/stopped it)
+  // and politely pause/resume when switching browser tabs.
+  const didAutoStartBgmRef = useRef(false);
   useEffect(() => {
     const handleFirstGesture = (e: Event) => {
+      if (didAutoStartBgmRef.current) return;
       const el = e.target as HTMLElement | null;
-      if (el?.closest?.("[data-audio-control='true']")) return;
-      if (bgmOn && soundOn && !growSound.isBgmRunning()) {
+      if (el?.closest?.("[data-audio-control='true']")) {
+        didAutoStartBgmRef.current = true;
+        return;
+      }
+      didAutoStartBgmRef.current = true;
+      if (growSound.enabled && growSound.isBgmWanted() && !growSound.isBgmRunning()) {
         growSound.startBgm();
         setBgmActive(growSound.isBgmRunning());
       }
@@ -296,7 +312,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       window.removeEventListener("keydown", handleFirstGesture);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [bgmOn, soundOn]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -447,12 +463,25 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setActiveEnding(null);
     setTrainTierOverride(null);
     setPhotoOpen(false);
-    growSound.playPop();
-    setPlaybackOrder([]);
-    setPlaybackTripIds(null);
+    setPlaybackOrder(null);
     setSelectedBiome(null);
     setSelectedTripId(null);
-    showWhisper(`✨ ${island.year} 岛已清空，点击「▶ 演示」可按时间线逐个重建模型~`, 4000);
+
+    // If island is already cleared (or partway through manual rebuild), clicking ↺ again restores the FULL island!
+    if (playbackTripIds !== null) {
+      setPlaybackTripIds(null);
+      growSound.playMaxFanfare();
+      showWhisper(`🏝️ 已一键恢复「${island.year} 岛」全部足迹模型！`, 3400);
+      return;
+    }
+
+    growSound.playPop();
+    // Clear ALL placed 3D landmarks & upgrades cleanly back to the pure LV.0 deserted island!
+    setPlaybackTripIds([]);
+    showWhisper(
+      `✨ ${island.year} 岛已清空为初始荒岛！点击「▶」自动重播，点底部 6 大地貌逐个重建，或再点「↺」恢复全岛~`,
+      5000
+    );
   };
 
   // URL Hash Deep-Link (#2026/<tripId>): open directly to a shared landmark on initial load!
@@ -608,30 +637,40 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   };
 
   const handleDockBiomeClick = (biome: BiomeType) => {
+    // In Manual Rebuild / Cleared mode (`playbackTripIds !== null`), clicking a biome builds all of that biome's trips!
+    if (playbackTripIds !== null) {
+      const fullState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride);
+      const biomeTrips = fullState.biomes[biome].trips;
+      if (biomeTrips.length === 0) {
+        setSelectedBiome(biome);
+        setPhotoOpen(true);
+        return;
+      }
+      const existingSet = new Set(playbackTripIds);
+      const unbuilt = biomeTrips.filter((t) => !existingSet.has(t.id));
+      if (unbuilt.length > 0) {
+        const nextIds = [...playbackTripIds, ...unbuilt.map((t) => t.id)];
+        const allBuilt = nextIds.length >= fullState.tripsOnIsland.length;
+        setPlaybackTripIds(allBuilt ? null : nextIds);
+        setSelectedBiome(biome);
+        setSelectedTripId(unbuilt[unbuilt.length - 1].id);
+        setPhotoOpen(false);
+        const bm = getBiomeDisplayMeta(biome, island.archetype);
+        if (allBuilt) {
+          growSound.playMaxFanfare();
+          showWhisper(`🎉 全部地貌已重建完成！点击任意 3D 模型查看旅行原图~`, 4000);
+        } else {
+          growSound.playLevelUp();
+          showWhisper(`🌱 已建造「${bm.icon} ${bm.short}」的 ${unbuilt.length} 座 3D 地标！继续点其他地貌或「↺」恢复全岛`, 3600);
+        }
+        return;
+      }
+    }
+
     const hasTrips = island.biomes[biome].trips.length > 0;
     if (!hasTrips) {
       setSelectedBiome(biome);
       setPhotoOpen(true);
-      return;
-    }
-
-    if (playbackOrder !== null && !playbackOrder.includes(biome)) {
-      const nextOrder = [...playbackOrder, biome];
-      setPlaybackOrder(nextOrder);
-      setSelectedBiome(biome);
-      setPhotoOpen(true);
-      const nextState = computeAnnualIslandState(trips, island.year, nextOrder);
-      growSound.playPop();
-      showWhisper(BIOMES[biome].storyLines[0], 3200);
-
-      nextOrder.slice(0, -1).forEach((prevB, idx) => {
-        const lv = nextState.biomes[prevB].level;
-        const tid = window.setTimeout(() => {
-          if (lv === 3) growSound.playMaxFanfare();
-          else growSound.playLevelUp();
-        }, 260 + idx * 160);
-        timersRef.current.push(tid);
-      });
       return;
     }
 
@@ -1360,8 +1399,12 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           </button>
           <button
             onClick={handleManualReset}
-            className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
-            title="清空重玩"
+            className={`p-1.5 rounded-xl transition ${
+              playbackTripIds !== null
+                ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                : "text-[#574232] hover:bg-[#f4eedd]"
+            }`}
+            title={playbackTripIds !== null ? "恢复全岛模型" : "清空重玩（变回初始荒岛）"}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -1389,18 +1432,14 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
             data-audio-control="true"
             onClick={toggleBgm}
             className={`p-1.5 rounded-xl transition ${
-              bgmOn && soundOn
-                ? bgmActive
-                  ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                  : "text-[#d97706] hover:bg-[#fff5cc]"
-                : "text-[#574232] hover:bg-[#f4eedd] opacity-55"
+              bgmActive && soundOn
+                ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                : "text-[#574232] hover:bg-[#f4eedd] opacity-60"
             }`}
             title={
-              bgmOn && soundOn
-                ? bgmActive
-                  ? "暂停 GROW 岛背景音乐"
-                  : "播放 GROW 岛背景音乐（点击岛屿任意处也会自动响起）"
-                : "开启 GROW 岛背景音乐"
+              bgmActive && soundOn
+                ? "关闭背景音乐"
+                : "播放 GROW 岛背景音乐"
             }
           >
             <Music className="w-3.5 h-3.5" />
@@ -1408,10 +1447,14 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           <button
             data-audio-control="true"
             onClick={toggleSound}
-            className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
-            title={soundOn ? "关闭全部声音" : "开启全部声音"}
+            className={`p-1.5 rounded-xl transition ${
+              soundOn
+                ? "text-[#2b1f16] hover:bg-[#f4eedd]"
+                : "bg-rose-100 text-rose-700 border border-rose-300"
+            }`}
+            title={soundOn ? "静音全部声音（音乐 + 音效）" : "已静音 · 点击恢复声音"}
           >
-            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5 opacity-55" />}
+            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
         </div>
 

@@ -196,6 +196,7 @@ for (const ev of MELODY) {
 
 class GrowSoundEngine {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private bgmBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
@@ -222,10 +223,16 @@ class GrowSoundEngine {
           .webkitAudioContext;
       if (AC) this.ctx = new AC();
     }
-    if (this.ctx && this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
-    }
     return this.ctx;
+  }
+
+  private ensureMasterGain(ctx: AudioContext): GainNode {
+    if (this.masterGain) return this.masterGain;
+    const mg = ctx.createGain();
+    mg.gain.setValueAtTime(this.enabled ? 1.0 : 0.0001, ctx.currentTime);
+    mg.connect(ctx.destination);
+    this.masterGain = mg;
+    return mg;
   }
 
   private ensureBgmBus(ctx: AudioContext): GainNode {
@@ -246,7 +253,7 @@ class GrowSoundEngine {
 
     bus.connect(warmth);
     warmth.connect(comp);
-    comp.connect(ctx.destination);
+    comp.connect(this.ensureMasterGain(ctx));
     this.bgmBus = bus;
 
     // Pre-build short noise buffer for crisp toy shaker percussion
@@ -270,7 +277,11 @@ class GrowSoundEngine {
     slideTo?: number
   ) {
     const ctx = this.getCtx();
-    if (!ctx) return;
+    if (!ctx || !this.enabled) return;
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    const master = this.ensureMasterGain(ctx);
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -286,7 +297,7 @@ class GrowSoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(master);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
@@ -302,6 +313,11 @@ class GrowSoundEngine {
 
   setMasterEnabled(on: boolean) {
     this.enabled = on;
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(on ? 1.0 : 0.0001, now, 0.015);
+    }
     if (!on) {
       this.pauseBgmInternal();
     } else if (this.bgmWanted && !this.tabHidden) {
@@ -320,19 +336,30 @@ class GrowSoundEngine {
 
   /** Toggle BGM on/off (returns new playing state) */
   toggleBgm(): boolean {
-    if (this.bgmWanted && this.bgmPlaying) {
+    if (this.bgmPlaying) {
       this.bgmWanted = false;
       this.pauseBgmInternal();
       return false;
     }
     this.bgmWanted = true;
-    if (!this.enabled) this.enabled = true;
+    if (!this.enabled) {
+      this.enabled = true;
+      if (this.ctx && this.masterGain) {
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setTargetAtTime(1.0, now, 0.015);
+      }
+    }
     this.startBgm();
-    return true;
+    return this.isBgmRunning();
   }
 
   isBgmRunning(): boolean {
     return this.bgmPlaying && this.enabled && this.bgmWanted;
+  }
+
+  isBgmWanted(): boolean {
+    return this.bgmWanted;
   }
 
   /** Call inside any user interaction to smoothly unlock & start BGM if user wants music on */
@@ -341,17 +368,40 @@ class GrowSoundEngine {
     const ctx = this.getCtx(true);
     if (!ctx) return;
 
-    const bus = this.ensureBgmBus(ctx);
-    const now = ctx.currentTime;
-    bus.gain.cancelScheduledValues(now);
-    bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
-    bus.gain.linearRampToValueAtTime(0.55, now + 0.65);
+    const beginPlayback = () => {
+      if (!this.enabled || !this.bgmWanted || this.tabHidden) return;
+      const master = this.ensureMasterGain(ctx);
+      const bus = this.ensureBgmBus(ctx);
+      const now = ctx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setTargetAtTime(1.0, now, 0.02);
 
-    if (this.bgmPlaying) return;
-    this.bgmPlaying = true;
-    this.nextStepTime = now + 0.06;
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
+      bus.gain.linearRampToValueAtTime(0.55, now + 0.35);
 
-    this.schedulerId = window.setInterval(() => this.schedulerTick(), 40);
+      if (this.bgmPlaying) return;
+      this.bgmPlaying = true;
+      this.nextStepTime = now + 0.06;
+      this.schedulerId = window.setInterval(() => this.schedulerTick(), 40);
+    };
+
+    if (ctx.state === "suspended") {
+      // Mark playing synchronously so UI state updates immediately, then start scheduling once resumed
+      this.bgmPlaying = true;
+      ctx
+        .resume()
+        .then(() => {
+          // Reset playing flag cleanly so beginPlayback initializes timer with fresh ctx.currentTime
+          this.bgmPlaying = false;
+          beginPlayback();
+        })
+        .catch(() => {
+          this.bgmPlaying = false;
+        });
+    } else {
+      beginPlayback();
+    }
   }
 
   stopBgm() {
@@ -368,20 +418,26 @@ class GrowSoundEngine {
     if (this.ctx && this.bgmBus) {
       const now = this.ctx.currentTime;
       this.bgmBus.gain.cancelScheduledValues(now);
-      this.bgmBus.gain.setValueAtTime(Math.max(0.0001, this.bgmBus.gain.value), now);
-      this.bgmBus.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+      this.bgmBus.gain.setTargetAtTime(0.0001, now, 0.02);
     }
   }
 
   private schedulerTick() {
-    if (!this.ctx || !this.bgmPlaying || !this.bgmBus) return;
+    if (!this.ctx || !this.bgmPlaying || !this.bgmBus || !this.enabled) return;
     if (this.ctx.state === "suspended") return;
 
+    // Anti-burst guard: if AudioContext paused/stalled, snap nextStepTime forward so we NEVER fire a burst of backlog notes!
+    if (this.nextStepTime < this.ctx.currentTime - 0.12) {
+      this.nextStepTime = this.ctx.currentTime + 0.04;
+    }
+
     const lookAhead = 0.14;
-    while (this.nextStepTime < this.ctx.currentTime + lookAhead) {
+    let guard = 0;
+    while (this.nextStepTime < this.ctx.currentTime + lookAhead && guard < 4) {
       this.scheduleStep(this.currentStep, this.nextStepTime);
       this.nextStepTime += this.STEP_SEC;
       this.currentStep = (this.currentStep + 1) % 256;
+      guard++;
     }
   }
 
