@@ -762,7 +762,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   const archInfo = ARCHETYPE_META[island.archetype];
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden select-none bg-[#1e6ec4]">
+    <div className="relative w-screen h-[100dvh] overflow-hidden select-none bg-[#1e6ec4]">
       {/* 1. Full-Viewport 3D GROW Island Game Stage */}
       <div className="absolute inset-0">
         <GrowIsland3D
@@ -788,60 +788,202 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         />
       </div>
 
-      {/* 2. Top-Left Classic EYEZMAZE Ink-Bordered Tactile Pills */}
-      <div className="fixed top-4 left-4 z-20 flex flex-col items-start gap-2 pointer-events-auto">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-1 shadow-[0_3px_0_#2b1f16]">
-            <span className="pl-1.5 pr-0.5 text-sm" title="足迹成长岛">
-              🏝️
-            </span>
-            {island.availableYears.map((ys) => {
-              const isAct = ys.year === island.year;
-              return (
-                <button
-                  key={ys.year}
-                  onClick={() => handleSelectYear(ys.year)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition ${
-                    isAct
-                      ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                      : "text-[#574232] hover:bg-[#f4eedd]"
-                  }`}
-                  title={`${ys.year} · ${ARCHETYPE_META[ys.archetype].name} (${ys.tripCount}站)`}
-                >
-                  {ys.year}
-                </button>
-              );
-            })}
+      {/* 2 & 3. Unified Responsive EYEZMAZE Top HUD (Mobile: clean 2-row non-overlapping header | Desktop: left/right single row!) */}
+      <div className="fixed top-2.5 inset-x-2.5 sm:top-4 sm:inset-x-4 z-20 flex flex-col gap-1.5 sm:gap-2 pointer-events-none">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-1.5 md:gap-2">
+          {/* Left Capsule Group: Year Switcher + Island DNA / Level Pill */}
+          <div className="flex items-center justify-between md:justify-start gap-1.5 sm:gap-2 pointer-events-auto min-w-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-0.5 sm:p-1 shadow-[0_3px_0_#2b1f16] overflow-x-auto max-w-[54vw] sm:max-w-none">
+              <span className="pl-1.5 pr-0.5 text-sm shrink-0" title="足迹成长岛">
+                🏝️
+              </span>
+              {island.availableYears.map((ys) => {
+                const isAct = ys.year === island.year;
+                return (
+                  <button
+                    key={ys.year}
+                    onClick={() => handleSelectYear(ys.year)}
+                    className={`px-2 sm:px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-mono font-bold transition shrink-0 ${
+                      isAct
+                        ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                        : "text-[#574232] hover:bg-[#f4eedd]"
+                    }`}
+                    title={`${ys.year} · ${ARCHETYPE_META[ys.archetype].name} (${ys.tripCount}站)`}
+                  >
+                    {ys.year}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Clickable Island DNA & 8-Terrain Switcher Pill */}
+            <button
+              onClick={() => {
+                setDnaOpen((v) => !v);
+                growSound.playPop();
+              }}
+              className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition shrink-0 ${
+                dnaOpen
+                  ? "bg-[#ffe44d] text-[#2b1f16]"
+                  : "bg-[#fffef7] hover:bg-[#fff9dc] text-[#2b1f16]"
+              }`}
+              title="查看岛屿多样性星级、风貌DNA & 切换 8 种 3D 地形"
+            >
+              <span className="sm:hidden text-amber-500 font-extrabold">
+                ★{island.diversity.starRating}
+              </span>
+              <span className="hidden sm:inline text-amber-500 font-bold tracking-tight">
+                {"★".repeat(island.diversity.starRating)}
+              </span>
+              <span className="hidden lg:inline">{archInfo.name}</span>
+              <span className="text-[#c5b6a0]">·</span>
+              <span className="font-mono font-extrabold text-[#d9531e]">
+                LV.{island.totalLevel}/{island.maxLevel}
+              </span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${dnaOpen ? "rotate-180" : ""}`} />
+            </button>
           </div>
 
-          {/* Clickable Island DNA & 6-Terrain Switcher Pill */}
-          <button
-            onClick={() => {
-              setDnaOpen((v) => !v);
-              growSound.playPop();
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border-2 border-[#2b1f16] text-xs font-bold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition ${
-              dnaOpen
-                ? "bg-[#ffe44d] text-[#2b1f16]"
-                : "bg-[#fffef7] hover:bg-[#fff9dc] text-[#2b1f16]"
-            }`}
-            title="查看岛屿多样性星级、风貌DNA & 切换 6 种 3D 地形"
-          >
-            <span className="text-amber-500 font-bold tracking-tight">
-              {"★".repeat(island.diversity.starRating)}
-            </span>
-            <span className="hidden lg:inline">{archInfo.name}</span>
-            <span className="text-[#c5b6a0]">·</span>
-            <span className="font-mono font-extrabold text-[#d9531e]">
-              LV.{island.totalLevel}/{island.maxLevel}
-            </span>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${dnaOpen ? "rotate-180" : ""}`} />
-          </button>
+          {/* Right Capsule Group: Sky Switcher + Utility Controls + Local Studio Import */}
+          <div className="flex items-center justify-between md:justify-end gap-1.5 sm:gap-2 pointer-events-auto">
+            {/* Sky Switcher */}
+            <div className="flex items-center gap-0.5 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-0.5 sm:p-1 shadow-[0_3px_0_#2b1f16] shrink-0">
+              <button
+                onClick={() => setSkyOverride("day")}
+                className={`p-1.5 rounded-xl transition ${
+                  skyOverride === "day"
+                    ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                    : "text-[#6d5947] hover:bg-[#f4eedd]"
+                }`}
+                title="晴日"
+              >
+                <Sun className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setSkyOverride("sunset")}
+                className={`p-1.5 rounded-xl transition ${
+                  skyOverride === "sunset"
+                    ? "bg-[#ff9f43] text-[#2b1f16] border border-[#2b1f16]"
+                    : "text-[#6d5947] hover:bg-[#f4eedd]"
+                }`}
+                title="黄昏"
+              >
+                <Sunset className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setSkyOverride("aurora")}
+                className={`p-1.5 rounded-xl transition ${
+                  skyOverride === "aurora"
+                    ? "bg-[#34d399] text-[#2b1f16] border border-[#2b1f16]"
+                    : "text-[#6d5947] hover:bg-[#f4eedd]"
+                }`}
+                title="极光夜"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Utility Capsule */}
+            <div className="flex items-center gap-0.5 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-0.5 sm:p-1 shadow-[0_3px_0_#2b1f16] text-[#2b1f16] shrink-0">
+              <button
+                onClick={handleToggleStoryTour}
+                className={`p-1.5 rounded-xl transition ${
+                  storyTourIdx !== null
+                    ? "bg-[#9be632] text-[#2b1f16] border border-[#2b1f16]"
+                    : "text-[#0c68cf] hover:bg-[#e6f3ff]"
+                }`}
+                title={storyTourIdx !== null ? "结束旅行故事导览" : "旅行故事导览放映机（逐站自动推镜看原图）"}
+              >
+                <Clapperboard className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={handleAutoPlay}
+                className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
+                title="演示当年成长动画"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+              </button>
+              <button
+                onClick={handleManualReset}
+                className={`p-1.5 rounded-xl transition ${
+                  playbackTripIds !== null
+                    ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                    : "text-[#574232] hover:bg-[#f4eedd]"
+                }`}
+                title={playbackTripIds !== null ? "恢复全岛模型" : "清空重玩（变回初始荒岛）"}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setResetCamTrigger((n) => n + 1)}
+                className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                title="重置 3D 视角"
+              >
+                <Compass className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => {
+                  const snap = captureSnapshotRef.current?.();
+                  if (snap) {
+                    growSound.playShutter();
+                    setPostcardUrl(snap);
+                  }
+                }}
+                className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                title="拍一张年度成长岛明信片 PNG"
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
+              <button
+                data-audio-control="true"
+                onClick={toggleBgm}
+                className={`p-1.5 rounded-xl transition ${
+                  bgmActive && soundOn
+                    ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                    : "text-[#574232] hover:bg-[#f4eedd] opacity-60"
+                }`}
+                title={
+                  bgmActive && soundOn
+                    ? "关闭背景音乐"
+                    : "播放 GROW 岛背景音乐"
+                }
+              >
+                <Music className="w-3.5 h-3.5" />
+              </button>
+              <button
+                data-audio-control="true"
+                onClick={toggleSound}
+                className={`p-1.5 rounded-xl transition ${
+                  soundOn
+                    ? "text-[#2b1f16] hover:bg-[#f4eedd]"
+                    : "bg-rose-100 text-rose-700 border border-rose-300"
+                }`}
+                title={soundOn ? "静音全部声音（音乐 + 音效）" : "已静音 · 点击恢复声音"}
+              >
+                {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+
+            {/* Import Photo Primary EYEZMAZE Button (Local Studio Edition only) */}
+            {!IS_PUBLIC_MODE && (
+              <button
+                onClick={() => {
+                  setImporterBiome(undefined);
+                  setImporterOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-[#9be632] hover:bg-[#8cd61e] text-[#2b1f16] border-2 border-[#2b1f16] text-xs font-extrabold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition shrink-0"
+                title="导入旅行照片"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
+                <span className="hidden sm:inline">导入照片</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Classic EYEZMAZE Cream & Ink Island DNA + Secret Recipes Codex + Travel Passport Stamp Book */}
         {dnaOpen && (
-          <div className="w-[372px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5.5rem)] overflow-y-auto rounded-3xl bg-[#fffef7] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_6px_0_#2b1f16] p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="pointer-events-auto w-full sm:w-[372px] max-h-[calc(100dvh-10.5rem)] md:max-h-[calc(100vh-5.5rem)] overflow-y-auto rounded-3xl bg-[#fffef7] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_6px_0_#2b1f16] p-3.5 sm:p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
             {/* Compact 3-Tab Header: Island DNA vs. Secret Recipes vs. Travel Passport Stamp Book */}
             <div className="flex items-center justify-between gap-1.5">
               <div className="inline-flex items-center gap-0.5 bg-[#f4eedd] p-1 rounded-2xl border border-[#dfd3bc]">
@@ -1336,146 +1478,78 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
             )}
           </div>
         )}
-      </div>
 
-      {/* 3. Top-Right Classic EYEZMAZE Tactile Control Capsules */}
-      <div className="fixed top-4 right-4 z-20 flex items-center gap-2 pointer-events-auto">
-        {/* Sky Switcher */}
-        <div className="flex items-center gap-0.5 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-1 shadow-[0_3px_0_#2b1f16]">
-          <button
-            onClick={() => setSkyOverride("day")}
-            className={`p-1.5 rounded-xl transition ${
-              skyOverride === "day"
-                ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                : "text-[#6d5947] hover:bg-[#f4eedd]"
-            }`}
-            title="晴日"
-          >
-            <Sun className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setSkyOverride("sunset")}
-            className={`p-1.5 rounded-xl transition ${
-              skyOverride === "sunset"
-                ? "bg-[#ff9f43] text-[#2b1f16] border border-[#2b1f16]"
-                : "text-[#6d5947] hover:bg-[#f4eedd]"
-            }`}
-            title="黄昏"
-          >
-            <Sunset className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setSkyOverride("aurora")}
-            className={`p-1.5 rounded-xl transition ${
-              skyOverride === "aurora"
-                ? "bg-[#34d399] text-[#2b1f16] border border-[#2b1f16]"
-                : "text-[#6d5947] hover:bg-[#f4eedd]"
-            }`}
-            title="极光夜"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* Utility Capsule */}
-        <div className="flex items-center gap-0.5 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-1 shadow-[0_3px_0_#2b1f16] text-[#2b1f16]">
-          <button
-            onClick={handleToggleStoryTour}
-            className={`p-1.5 rounded-xl transition ${
-              storyTourIdx !== null
-                ? "bg-[#9be632] text-[#2b1f16] border border-[#2b1f16]"
-                : "text-[#0c68cf] hover:bg-[#e6f3ff]"
-            }`}
-            title={storyTourIdx !== null ? "结束旅行故事导览" : "旅行故事导览放映机（逐站自动推镜看原图）"}
-          >
-            <Clapperboard className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={handleAutoPlay}
-            className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
-            title="演示当年成长动画"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-          </button>
-          <button
-            onClick={handleManualReset}
-            className={`p-1.5 rounded-xl transition ${
-              playbackTripIds !== null
-                ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                : "text-[#574232] hover:bg-[#f4eedd]"
-            }`}
-            title={playbackTripIds !== null ? "恢复全岛模型" : "清空重玩（变回初始荒岛）"}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => setResetCamTrigger((n) => n + 1)}
-            className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
-            title="重置 3D 视角"
-          >
-            <Compass className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => {
-              const snap = captureSnapshotRef.current?.();
-              if (snap) {
-                growSound.playShutter();
-                setPostcardUrl(snap);
-              }
-            }}
-            className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
-            title="拍一张年度成长岛明信片 PNG"
-          >
-            <Camera className="w-3.5 h-3.5" />
-          </button>
-          <button
-            data-audio-control="true"
-            onClick={toggleBgm}
-            className={`p-1.5 rounded-xl transition ${
-              bgmActive && soundOn
-                ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                : "text-[#574232] hover:bg-[#f4eedd] opacity-60"
-            }`}
-            title={
-              bgmActive && soundOn
-                ? "关闭背景音乐"
-                : "播放 GROW 岛背景音乐"
-            }
-          >
-            <Music className="w-3.5 h-3.5" />
-          </button>
-          <button
-            data-audio-control="true"
-            onClick={toggleSound}
-            className={`p-1.5 rounded-xl transition ${
-              soundOn
-                ? "text-[#2b1f16] hover:bg-[#f4eedd]"
-                : "bg-rose-100 text-rose-700 border border-rose-300"
-            }`}
-            title={soundOn ? "静音全部声音（音乐 + 音效）" : "已静音 · 点击恢复声音"}
-          >
-            {soundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-
-        {/* Import Photo Primary EYEZMAZE Button (Local Studio Edition only) */}
-        {!IS_PUBLIC_MODE && (
-          <button
-            onClick={() => {
-              setImporterBiome(undefined);
-              setImporterOpen(true);
-            }}
-            className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-[#9be632] hover:bg-[#8cd61e] text-[#2b1f16] border-2 border-[#2b1f16] text-xs font-extrabold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
-            <span className="hidden sm:inline">导入照片</span>
-          </button>
+        {/* Top-Center Story Tour Control Pill OR Live Antigravity Co-Sculptor Pill OR Classic Whisper Pill (flow-stacked below header so it NEVER overlaps mobile Row 2!) */}
+        {!dnaOpen && (
+          storyTourIdx !== null && island.tripsOnIsland[storyTourIdx] ? (
+            <div className="self-center pointer-events-auto max-w-full">
+              <div className="flex items-center gap-1.5 sm:gap-2 pl-3 pr-1.5 py-1 sm:py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-[11px] sm:text-xs font-extrabold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] max-w-full">
+                <span className="inline-block w-2 h-2 rounded-full bg-[#22c55e] animate-pulse shrink-0" />
+                <span className="truncate">
+                  🎬 {storyTourIdx + 1}/{island.tripsOnIsland.length} ·{" "}
+                  {island.tripsOnIsland[storyTourIdx].title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => focusStoryTourStop(storyTourIdx + 1, island.tripsOnIsland)}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-xl bg-[#ffe44d] hover:bg-[#ffd61a] border border-[#2b1f16] text-[10px] sm:text-[11px] font-bold transition shrink-0"
+                >
+                  <span>{storyTourIdx + 1 >= island.tripsOnIsland.length ? "完成" : "下一站"}</span>
+                  <ChevronRight className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={stopStoryTour}
+                  className="p-0.5 rounded-lg hover:bg-[#f4eedd] text-[#574232] shrink-0"
+                  title="结束导览"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : !IS_PUBLIC_MODE && liveDraft && !importerOpen ? (
+            <div className="self-center pointer-events-auto max-w-full">
+              <div className="flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-2xl bg-[#f5f0ff] border-2 border-[#2b1f16] text-[11px] sm:text-xs font-extrabold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] max-w-full">
+                <span className="inline-block w-2 h-2 rounded-full bg-violet-600 animate-pulse shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImporterBiome(liveDraft.blueprint.biome);
+                    setImporterOpen(true);
+                  }}
+                  className="hover:underline text-left truncate"
+                >
+                  ✨ Antigravity 更新 3D 雕塑「{liveDraft.blueprint.name}」v{liveDraft.version} · 点击预览 →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    fetch("/api/ai-asset/draft", { method: "DELETE" }).catch(() => {});
+                    setLiveDraft(null);
+                  }}
+                  className="p-0.5 rounded-lg hover:bg-violet-200 text-[#574232] shrink-0"
+                  title="忽略本次草稿"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            storyText &&
+            !photoOpen && (
+              <div className="self-center pointer-events-none max-w-full">
+                <div className="px-3 sm:px-4 py-1 sm:py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] max-w-[calc(100vw-1.5rem)] sm:max-w-md truncate">
+                  {storyText}
+                </div>
+              </div>
+            )
+          )
         )}
       </div>
 
-      {/* 4. Responsive Crisp Photo Card (Zero heavy backdrop-blur over WebGL for instant 60fps click!) */}
+      {/* 4. Responsive Crisp Photo Card (Desktop: top-right floating | Mobile: bottom-sheet drawer!) */}
       {photoOpen && selectedBiome && (
-        <div className="fixed inset-x-3 bottom-[74px] md:inset-x-auto md:bottom-auto md:right-4 md:top-16 z-30 pointer-events-auto animate-in fade-in duration-150">
+        <div className="fixed inset-x-2.5 bottom-[64px] sm:bottom-[72px] md:inset-x-auto md:bottom-auto md:right-4 md:top-16 z-30 pointer-events-auto animate-in fade-in duration-150">
           <TripPhotoPanel
             biome={selectedBiome}
             year={island.year}
@@ -1510,74 +1584,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         </div>
       )}
 
-      {/* 4b. Top-Center Story Tour Control Pill OR Live Antigravity Co-Sculptor Pill OR Classic Whisper Pill */}
-      {storyTourIdx !== null && island.tripsOnIsland[storyTourIdx] ? (
-        <div className="fixed top-[62px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
-          <div className="flex items-center gap-2 pl-3.5 pr-2 py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-xs font-extrabold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] whitespace-nowrap">
-            <span className="inline-block w-2 h-2 rounded-full bg-[#22c55e] animate-pulse" />
-            <span>
-              🎬 故事导览 {storyTourIdx + 1}/{island.tripsOnIsland.length} ·{" "}
-              {island.tripsOnIsland[storyTourIdx].title}
-            </span>
-            <button
-              type="button"
-              onClick={() => focusStoryTourStop(storyTourIdx + 1, island.tripsOnIsland)}
-              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-xl bg-[#ffe44d] hover:bg-[#ffd61a] border border-[#2b1f16] text-[11px] font-bold transition"
-            >
-              <span>{storyTourIdx + 1 >= island.tripsOnIsland.length ? "完成" : "下一站"}</span>
-              <ChevronRight className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              onClick={stopStoryTour}
-              className="p-0.5 rounded-lg hover:bg-[#f4eedd] text-[#574232]"
-              title="结束导览"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      ) : !IS_PUBLIC_MODE && liveDraft && !importerOpen ? (
-        <div className="fixed top-[62px] left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
-          <div className="flex items-center gap-2 pl-3.5 pr-2 py-1.5 rounded-2xl bg-[#f5f0ff] border-2 border-[#2b1f16] text-xs font-extrabold text-[#2b1f16] shadow-[0_3px_0_#2b1f16]">
-            <span className="inline-block w-2 h-2 rounded-full bg-violet-600 animate-pulse" />
-            <button
-              type="button"
-              onClick={() => {
-                setImporterBiome(liveDraft.blueprint.biome);
-                setImporterOpen(true);
-              }}
-              className="hover:underline text-left"
-            >
-              ✨ Antigravity 刚更新 3D 雕塑「{liveDraft.blueprint.name}」v{liveDraft.version} · 点击 360° 预览 & 迭代 →
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                fetch("/api/ai-asset/draft", { method: "DELETE" }).catch(() => {});
-                setLiveDraft(null);
-              }}
-              className="p-0.5 rounded-lg hover:bg-violet-200 text-[#574232]"
-              title="忽略本次草稿"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      ) : (
-        storyText &&
-        !photoOpen && (
-          <div className="fixed top-[62px] left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-            <div className="px-4 py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-xs font-bold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] max-w-md truncate">
-              {storyText}
-            </div>
-          </div>
-        )
-      )}
-
-      {/* 5. Bottom-Center Classic EYEZMAZE GROW Tactile Item Panel Dock */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl px-2 py-1.5 shadow-[0_4px_0_#2b1f16] whitespace-nowrap">
+      {/* 5. Bottom-Center Classic EYEZMAZE GROW Tactile Item Panel Dock (fits 100% inside 360px+ phones!) */}
+      <div className="fixed bottom-3 sm:bottom-4 inset-x-2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-20 flex justify-center pointer-events-none">
+        <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl px-1.5 py-1 sm:px-2 sm:py-1.5 shadow-[0_4px_0_#2b1f16] whitespace-nowrap max-w-full overflow-x-auto">
           {/* 6 Biomes (Global Travel Archetypes + Island-Themed World Aliases!) */}
           {BIOME_ORDER.map((b) => {
             const meta = getBiomeDisplayMeta(b, island.archetype);
@@ -1588,7 +1597,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               <button
                 key={b}
                 onClick={() => handleDockBiomeClick(b)}
-                className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 active:translate-y-[1px] ${
+                className={`relative inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 active:translate-y-[1px] ${
                   isSel
                     ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
                     : lv > 0
@@ -1601,7 +1610,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                 <span className="hidden md:inline">{meta.short}</span>
                 {lv > 0 && (
                   <span
-                    className={`w-2 h-2 rounded-full border border-[#2b1f16] ${
+                    className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full border border-[#2b1f16] ${
                       lv === 3 ? "bg-[#ffe44d]" : "bg-[#8cd61e]"
                     }`}
                   />
@@ -1611,10 +1620,10 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           })}
 
           {/* On-Demand Secret Ending Cycler */}
-          <div className="w-[2px] h-5 bg-[#e3d7c1] mx-1 shrink-0" />
+          <div className="w-[2px] h-5 bg-[#e3d7c1] mx-0.5 sm:mx-1 shrink-0" />
           <button
             onClick={handleCycleEnding}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${
               activeEnding
                 ? "bg-[#a78bfa] text-[#2b1f16] border border-[#2b1f16]"
                 : "text-[#574232] hover:bg-[#f4eedd]"

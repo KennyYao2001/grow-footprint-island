@@ -1031,11 +1031,24 @@ export default function GrowIsland3D({
 
   const effectiveSky = skyOverride === "auto" ? island.skyMode : skyOverride;
 
+  const getOverviewCameraPose = () => {
+    const el = mountRef.current;
+    const w = el?.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1200);
+    const h = el?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 800);
+    const isPortrait = w / Math.max(1, h) < 0.82;
+    return {
+      isPortrait,
+      pos: isPortrait ? new THREE.Vector3(0, 10.6, 31.8) : new THREE.Vector3(0, 7.4, 21.6),
+      target: isPortrait ? new THREE.Vector3(0, 1.32, -0.2) : new THREE.Vector3(0, 1.38, -0.2),
+    };
+  };
+
   useEffect(() => {
     if (resetTrigger === 0 || !cameraRef.current || !controlsRef.current) return;
+    const pose = getOverviewCameraPose();
     camGlideRef.current = {
-      pos: new THREE.Vector3(0, 7.4, 21.6),
-      target: new THREE.Vector3(0, 1.38, -0.2),
+      pos: pose.pos,
+      target: pose.target,
     };
   }, [resetTrigger]);
 
@@ -1062,9 +1075,11 @@ export default function GrowIsland3D({
       const { x, y, z, rotY } = placed.slot;
       const frontX = Math.sin(rotY || 0);
       const frontZ = Math.cos(rotY || 0);
-      const lookAt = new THREE.Vector3(x, y + 0.56, z);
-      const horizDist = 10.6;
-      const elevY = 4.8;
+      const { isPortrait } = getOverviewCameraPose();
+      // On portrait phones, frame slightly higher so the landmark sits cleanly above the bottom photo drawer!
+      const lookAt = new THREE.Vector3(x, y + (isPortrait ? 0.15 : 0.56), z);
+      const horizDist = isPortrait ? 13.6 : 10.6;
+      const elevY = isPortrait ? 5.6 : 4.8;
       const camPos = new THREE.Vector3(
         x + frontX * horizDist,
         y + elevY,
@@ -1082,9 +1097,10 @@ export default function GrowIsland3D({
       }
     } else if (prev && !cameraFocusTripId) {
       // Photo card closed -> glide smoothly back to iconic EYEZMAZE panoramic framing!
+      const pose = getOverviewCameraPose();
       camGlideRef.current = {
-        pos: new THREE.Vector3(0, 7.4, 21.6),
-        target: new THREE.Vector3(0, 1.38, -0.2),
+        pos: pose.pos,
+        target: pose.target,
       };
     }
   }, [cameraFocusTripId, island.slotAllocation]);
@@ -1128,9 +1144,10 @@ export default function GrowIsland3D({
     const scene = new THREE.Scene();
     dynamicRefs.current.scene = scene;
 
-    // Low-distortion 26° FOV Isometric-feel EYEZMAZE Diorama Camera with generous bright cyan sky band!
+    // Low-distortion 26° FOV Isometric-feel EYEZMAZE Diorama Camera (portrait-aware so mobile phones frame the whole island!)
+    const initPose = getOverviewCameraPose();
     const camera = new THREE.PerspectiveCamera(26, width / height, 0.1, 240);
-    camera.position.set(0, 7.4, 21.6);
+    camera.position.copy(initPose.pos);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -1178,10 +1195,10 @@ export default function GrowIsland3D({
     controls.zoomSpeed = 0.72;
     controls.enablePan = false;
     controls.minDistance = 8.5;
-    controls.maxDistance = 30.0;
+    controls.maxDistance = initPose.isPortrait ? 44.0 : 30.0;
     controls.minPolarAngle = 0.45;
     controls.maxPolarAngle = 1.24;
-    controls.target.set(0, 1.38, -0.2);
+    controls.target.copy(initPose.target);
     controls.update();
     controlsRef.current = controls;
 
