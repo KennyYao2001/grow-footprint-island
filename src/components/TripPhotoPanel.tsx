@@ -643,57 +643,6 @@ export default function TripPhotoPanel({
           )}
         </div>
 
-        {/* Permanent 18-Slot Position Picker & Swapper */}
-        {slotAllocation && slotAllocation.allSlots.length > 0 && (
-          <div className="space-y-1">
-            <label className="text-[11px] font-bold text-[#6d5947]">
-              📍 摆放槽位（永久锁定 · 选已有位置将自动互换）
-            </label>
-            <select
-              value={editSlotId}
-              onChange={(e) => setEditSlotId(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-[#cfc2ab] text-xs font-semibold text-[#2b1f16] focus:outline-none focus:border-[#2b1f16]"
-            >
-              <optgroup label="🏝️ 主岛 14 槽位">
-                {slotAllocation.allSlots
-                  .filter((s) => s.tier !== "satellite")
-                  .map((s) => {
-                    const holder = slotAllocation.bySlotId[s.slotId];
-                    const statusLabel =
-                      holder?.trip.id === currentTrip.id
-                        ? "✅ 当前位置"
-                        : holder
-                        ? `🔄 互换：${holder.trip.title.slice(0, 12)}`
-                        : "🟢 空位";
-                    return (
-                      <option key={s.slotId} value={s.slotId}>
-                        {s.label} ({s.slotId}) — {statusLabel}
-                      </option>
-                    );
-                  })}
-              </optgroup>
-              <optgroup label="🛰️ 外圈 4 座卫星浮岛展台">
-                {slotAllocation.allSlots
-                  .filter((s) => s.tier === "satellite")
-                  .map((s) => {
-                    const holder = slotAllocation.bySlotId[s.slotId];
-                    const statusLabel =
-                      holder?.trip.id === currentTrip.id
-                        ? "✅ 当前位置"
-                        : holder
-                        ? `🔄 互换：${holder.trip.title.slice(0, 12)}`
-                        : "🟢 空位（自动升起浮岛）";
-                    return (
-                      <option key={s.slotId} value={s.slotId}>
-                        {s.label} ({s.slotId}) — {statusLabel}
-                      </option>
-                    );
-                  })}
-              </optgroup>
-            </select>
-          </div>
-        )}
-
         {/* Travel Note */}
         {currentTrip.note && (
           <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
