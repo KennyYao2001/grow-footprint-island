@@ -119,7 +119,7 @@ export default function TripPhotoPanel({
 
   if (trips.length === 0) {
     return (
-      <div className="w-full md:w-[330px] rounded-3xl border border-white/60 bg-white/82 backdrop-blur-2xl shadow-[0_24px_64px_rgba(15,23,42,0.24)] p-4 md:p-5 text-center space-y-3">
+      <div className="w-full md:w-[330px] rounded-3xl border-2 border-[#2b1f16] bg-[#fffef7]/96 shadow-[0_12px_32px_rgba(15,23,42,0.22)] p-4 md:p-5 text-center space-y-3">
         <div className="mx-auto w-10 h-1 rounded-full bg-slate-900/20 md:hidden" />
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-slate-600">
@@ -513,7 +513,7 @@ export default function TripPhotoPanel({
 
   return (
     <>
-      <div className="w-full md:w-[352px] max-h-[54vh] md:max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-3xl border border-white/70 bg-white/82 md:bg-white/75 backdrop-blur-2xl shadow-[0_24px_64px_rgba(15,23,42,0.25)] p-3.5 md:p-4 flex flex-col gap-2.5 md:gap-3 text-slate-900">
+      <div className="w-full md:w-[356px] max-h-[54vh] md:max-h-[calc(100vh-8.5rem)] overflow-y-auto rounded-3xl border-2 border-[#2b1f16] bg-[#fffef7]/96 shadow-[0_14px_38px_rgba(15,23,42,0.24)] p-3.5 md:p-4 flex flex-col gap-2.5 md:gap-3 text-slate-900">
         {/* Mobile Bottom-Sheet Pill Handle */}
         <div className="mx-auto w-10 h-1 rounded-full bg-slate-900/20 md:hidden shrink-0" />
         {/* Top Row: Badge + Close */}
@@ -594,15 +594,15 @@ export default function TripPhotoPanel({
           <img
             src={withBasePath(currentPhoto.url)}
             alt={currentTrip.title}
-            loading="lazy"
             decoding="async"
+            fetchPriority="high"
             className="w-full h-full object-cover cursor-zoom-in"
             onClick={() => setLightboxUrl(withBasePath(currentPhoto.url))}
           />
 
-          {/* Minimalist Gallery Photography Watermark (@啃泥) — subtle smoky glass ensures crisp legibility even on bright clothes/snow */}
+          {/* Minimalist Gallery Photography Watermark (@啃泥) — zero backdrop-blur over WebGL for instant 60fps clicks */}
           <div
-            className="pointer-events-none select-none absolute bottom-2.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-2.5 py-[2px] rounded-full bg-black/32 backdrop-blur-md border border-white/20 text-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.25)]"
+            className="pointer-events-none select-none absolute bottom-2.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-2.5 py-[2px] rounded-full bg-black/48 border border-white/25 text-white/95 shadow-[0_2px_8px_rgba(0,0,0,0.28)]"
             style={{
               fontFamily:
                 '"PingFang SC", "SF Pro Display", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',
@@ -618,14 +618,14 @@ export default function TripPhotoPanel({
 
           <button
             onClick={() => setLightboxUrl(withBasePath(currentPhoto.url))}
-            className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/50 backdrop-blur-md text-white opacity-80 group-hover:opacity-100 transition"
+            className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-black/58 text-white opacity-85 group-hover:opacity-100 transition"
             title="全屏查看原图"
           >
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
 
           {currentTrip.photos.length > 1 && (
-            <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1 bg-black/55 backdrop-blur-md p-1 rounded-full border border-white/20">
+            <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1 bg-black/62 p-1 rounded-full border border-white/20">
               {currentTrip.photos.map((ph, idx) => (
                 <button
                   key={ph.id}
@@ -807,10 +807,10 @@ export default function TripPhotoPanel({
         </div>
       </div>
 
-      {/* Fullscreen Crisp Original Lightbox */}
+      {/* Fullscreen Crisp Original Lightbox (zero backdrop-blur over WebGL for instant 60fps open!) */}
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/88 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/92 flex items-center justify-center p-4"
           onClick={() => setLightboxUrl(null)}
         >
           <button
@@ -829,7 +829,7 @@ export default function TripPhotoPanel({
               className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl"
             />
             <div
-              className="pointer-events-none select-none absolute bottom-4 left-1/2 -translate-x-1/2 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/36 backdrop-blur-md border border-white/20 text-white/95 shadow-[0_4px_14px_rgba(0,0,0,0.3)]"
+              className="pointer-events-none select-none absolute bottom-4 left-1/2 -translate-x-1/2 inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/48 border border-white/25 text-white/95 shadow-[0_4px_14px_rgba(0,0,0,0.3)]"
               style={{
                 fontFamily:
                   '"PingFang SC", "SF Pro Display", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',

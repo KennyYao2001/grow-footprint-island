@@ -482,13 +482,13 @@ export default function ApplePhotosImporter({
   };
 
   /**
-   * Pure lossless-color Web HD downscaler (ZERO filters / ZERO color edits).
-   * Keeps full Retina sharpness (max 2048px edge, JPEG 0.88) while turning 18 MB
-   * raw camera files into ~350-600 KB so GitHub Pages & mobile WebGL stay snappy.
+   * Pure lossless-color Ultra-HD downscaler (ZERO filters / ZERO color edits).
+   * Keeps full 4K/Retina sharpness (max 3200px edge, JPEG 0.94) and skips re-encoding
+   * altogether for photos <= 3.5 MB so there is NEVER blurry double-compression!
    */
   const optimizePhotoForWeb = async (file: File): Promise<File> => {
-    const MAX_EDGE = 2048;
-    const SIZE_THRESHOLD = 1_200_000; // 1.2 MB
+    const MAX_EDGE = 3200;
+    const SIZE_THRESHOLD = 3_500_000; // 3.5 MB
     if (file.type === "image/gif" || file.type === "image/svg+xml") return file;
 
     try {
@@ -523,7 +523,7 @@ export default function ApplePhotosImporter({
       ctx.drawImage(img, 0, 0, outW, outH);
 
       const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.88)
+        canvas.toBlob(resolve, "image/jpeg", 0.94)
       );
       if (!blob || blob.size >= file.size) return file;
 

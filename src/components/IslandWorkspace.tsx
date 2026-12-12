@@ -17,12 +17,12 @@ import {
   SecretEndingId,
   TRAIT_META,
 } from "@/types/footprint";
-import { computeAnnualIslandState, extractYear, TrainTier } from "@/lib/islandEngine";
+import { computeAnnualIslandState, extractYear, getArchetypeForYear, TrainTier } from "@/lib/islandEngine";
 import { growSound } from "@/lib/soundFx";
 import GrowIsland3D, { SkyMode } from "./GrowIsland3D";
 import TripPhotoPanel from "./TripPhotoPanel";
 import PostcardModal from "./PostcardModal";
-import { IS_PUBLIC_MODE } from "@/lib/appMode";
+import { IS_PUBLIC_MODE, withBasePath } from "@/lib/appMode";
 import type { AntigravityCoSculptDraft } from "@/types/aiStudio";
 
 const ApplePhotosImporter =
@@ -191,6 +191,32 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       ),
     [trips, selectedYear, playbackOrder, activeEnding, archetypeOverride, playbackTripIds]
   );
+
+  // Idle Background Photo Preloader: silently warm browser image cache for the active island's photos
+  // 1.2s after mount so clicking any 3D model opens its crisp HD photo instantaneously with zero lag!
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const urls = island.tripsOnIsland
+      .flatMap((t) => (t.photos || []).map((p) => p.url))
+      .filter((u) => Boolean(u) && !u.startsWith("data:"));
+    if (urls.length === 0) return;
+
+    let cancelled = false;
+    const tid = window.setTimeout(() => {
+      urls.forEach((rawUrl, i) => {
+        window.setTimeout(() => {
+          if (cancelled) return;
+          const img = new window.Image();
+          img.decoding = "async";
+          img.src = withBasePath(rawUrl);
+        }, i * 140);
+      });
+    }, 1100);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(tid);
+    };
+  }, [island.year, island.tripsOnIsland]);
 
   // Keyboard shortcuts: 1-6 select biomes, Space replay, R smooth camera reset, Esc close panels
   useEffect(() => {
@@ -920,7 +946,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                       .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
                       .map((tr, idx) => {
                         const trYear = extractYear(tr);
-                        const trArch = computeAnnualIslandState(trips, trYear).archetype;
+                        const trArch = getArchetypeForYear(trYear);
                         const bm = getBiomeDisplayMeta(tr.biome, trArch);
                         const isSelected = selectedTripId === tr.id && photoOpen;
                         const tilt = idx % 2 === 0 ? "-rotate-1" : "rotate-1";
@@ -1404,9 +1430,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         )}
       </div>
 
-      {/* 4. Responsive Frosted-Glass Photo Card (Desktop: top-right floating | Mobile: bottom-sheet drawer!) */}
+      {/* 4. Responsive Crisp Photo Card (Zero heavy backdrop-blur over WebGL for instant 60fps click!) */}
       {photoOpen && selectedBiome && (
-        <div className="fixed inset-x-3 bottom-[74px] md:inset-x-auto md:bottom-auto md:right-4 md:top-16 z-30 pointer-events-auto animate-in fade-in slide-in-from-bottom-4 md:slide-in-from-right-4 duration-200">
+        <div className="fixed inset-x-3 bottom-[74px] md:inset-x-auto md:bottom-auto md:right-4 md:top-16 z-30 pointer-events-auto animate-in fade-in duration-150">
           <TripPhotoPanel
             biome={selectedBiome}
             year={island.year}

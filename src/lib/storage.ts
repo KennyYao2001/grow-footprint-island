@@ -11,8 +11,8 @@ const execFileAsync = promisify(execFile);
 const DATA_DIR = path.join(process.cwd(), "data");
 const TRIPS_FILE = path.join(DATA_DIR, "trips.json");
 const UPLOADS_DIR = path.join(process.cwd(), "public", "uploads");
-const SERVER_OPTIMIZE_BYTES = 1_000_000; // 1.0 MB
-const MAX_WEB_EDGE = 2048;
+const SERVER_OPTIMIZE_BYTES = 3_500_000; // 3.5 MB (preserve full crisp originals; only downscale huge raw camera files)
+const MAX_WEB_EDGE = 3200;
 
 async function ensureDirs() {
   await fs.mkdir(DATA_DIR, { recursive: true });
@@ -51,7 +51,7 @@ export async function convertHeicBufferToJpeg(buffer: Buffer): Promise<Buffer | 
     await fs.writeFile(tmpIn, buffer);
     await execFileAsync(
       "/usr/bin/sips",
-      ["-s", "format", "jpeg", "-s", "formatOptions", "84", "-Z", String(MAX_WEB_EDGE), tmpIn, "--out", tmpOut],
+      ["-s", "format", "jpeg", "-s", "formatOptions", "94", "-Z", String(MAX_WEB_EDGE), tmpIn, "--out", tmpOut],
       { timeout: 20000 }
     );
     const outBuf = await fs.readFile(tmpOut);
@@ -82,7 +82,7 @@ async function maybeDownscaleOnServer(
   try {
     const args =
       safeExt === "jpg" || safeExt === "jpeg"
-        ? ["-Z", String(MAX_WEB_EDGE), "-s", "formatOptions", "84", fullPath]
+        ? ["-Z", String(MAX_WEB_EDGE), "-s", "formatOptions", "94", fullPath]
         : ["-Z", String(MAX_WEB_EDGE), fullPath];
     await execFileAsync("/usr/bin/sips", args, { timeout: 15000 });
   } catch {
