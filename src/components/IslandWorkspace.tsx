@@ -19,7 +19,7 @@ import {
 } from "@/types/footprint";
 import { computeAnnualIslandState, extractYear, getArchetypeForYear, TrainTier } from "@/lib/islandEngine";
 import { growSound } from "@/lib/soundFx";
-import GrowIsland3D, { SkyMode } from "./GrowIsland3D";
+import GrowIsland3D, { SkyMode, UpgradeVisualTarget } from "./GrowIsland3D";
 import TripPhotoPanel from "./TripPhotoPanel";
 import PostcardModal from "./PostcardModal";
 import { IS_PUBLIC_MODE, withBasePath } from "@/lib/appMode";
@@ -82,12 +82,16 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     hasPublicTripsOnLoad ? "idle" : "done"
   );
   const [justUnlocked, setJustUnlocked] = useState(false);
-  const [upgradeBurstSeq, setUpgradeBurstSeq] = useState(0);
+  const [upgradeBurst, setUpgradeBurst] = useState<{
+    seq: number;
+    targets: UpgradeVisualTarget[];
+  } | null>(null);
   const [levelFlash, setLevelFlash] = useState(false);
   const [growthBanner, setGrowthBanner] = useState<{
     photoUrl: string | null;
     title: string;
-    showUp: boolean;
+    date: string;
+    location: string;
   } | null>(null);
   const [playbackTripIds, setPlaybackTripIds] = useState<string[] | null>(
     hasPublicTripsOnLoad ? [] : null
@@ -445,29 +449,63 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setSelectedTripId(null);
     setStoryText(null);
 
-    const detectStepUpgrade = (
+    const detectStepUpgrades = (
       prevState: ReturnType<typeof computeAnnualIslandState>,
-      nextState: ReturnType<typeof computeAnnualIslandState>
-    ): { hasUpgrade: boolean; isMajor: boolean } => {
-      const eraUp = nextState.diversity.eraStage > prevState.diversity.eraStage;
-      const railUp = nextState.diversity.trainTier !== prevState.diversity.trainTier;
-      const skyUp =
-        (nextState.diversity.hasWaterfallRainbow && !prevState.diversity.hasWaterfallRainbow) ||
-        (nextState.diversity.hasPropellerPlane && !prevState.diversity.hasPropellerPlane) ||
-        (nextState.diversity.hasPaperPlanes && !prevState.diversity.hasPaperPlanes) ||
-        (nextState.diversity.hasMiniUfo && !prevState.diversity.hasMiniUfo) ||
-        (nextState.diversity.hasFestiveBunting && !prevState.diversity.hasFestiveBunting);
-      const biomeMaxUp = BIOME_ORDER.some(
-        (b) => nextState.biomes[b].level === 3 && prevState.biomes[b].level < 3
-      );
-      const biomeLv2Up = BIOME_ORDER.some(
-        (b) => nextState.biomes[b].level === 2 && prevState.biomes[b].level < 2
-      );
+      nextState: ReturnType<typeof computeAnnualIslandState>,
+      tripId: string
+    ): { targets: UpgradeVisualTarget[]; isMajor: boolean } => {
+      const targets: UpgradeVisualTarget[] = [];
+      let isMajor = false;
+
+      if (nextState.familyCount > prevState.familyCount) {
+        for (let m = prevState.familyCount; m < nextState.familyCount; m++) {
+          if (m === 1 || m === 2 || m === 3) {
+            targets.push({ kind: "family", memberIndex: m });
+            isMajor = true;
+          }
+        }
+      }
+      if (nextState.diversity.trainTier !== prevState.diversity.trainTier) {
+        targets.push({ kind: "rail" });
+        isMajor = true;
+      }
+      if (nextState.diversity.hasWaterfallRainbow && !prevState.diversity.hasWaterfallRainbow) {
+        targets.push({ kind: "rainbow" });
+        isMajor = true;
+      }
+      if (nextState.diversity.hasPropellerPlane && !prevState.diversity.hasPropellerPlane) {
+        targets.push({ kind: "biplane" });
+        isMajor = true;
+      }
+      if (nextState.diversity.hasPaperPlanes && !prevState.diversity.hasPaperPlanes) {
+        targets.push({ kind: "paperPlanes" });
+        isMajor = true;
+      }
+      if (nextState.diversity.hasMiniUfo && !prevState.diversity.hasMiniUfo) {
+        targets.push({ kind: "ufo" });
+        isMajor = true;
+      }
+
+      BIOME_ORDER.forEach((b) => {
+        const prevLv = prevState.biomes[b].level;
+        const nextLv = nextState.biomes[b].level;
+        if (nextLv > prevLv && (nextLv === 2 || nextLv === 3)) {
+          targets.push({ kind: "biome", biome: b, level: nextLv });
+          if (nextLv === 3) isMajor = true;
+        }
+      });
+
       const recipeUp = nextState.diversity.recipes.some(
         (r) => r.unlocked && !prevState.diversity.recipes.some((pr) => pr.id === r.id && pr.unlocked)
       );
-      const isMajor = eraUp || railUp || skyUp || biomeMaxUp || recipeUp;
-      return { hasUpgrade: isMajor || biomeLv2Up, isMajor };
+      if (recipeUp) {
+        isMajor = true;
+        if (targets.length === 0) {
+          targets.push({ kind: "trip", tripId });
+        }
+      }
+
+      return { targets, isMajor };
     };
 
     let cursorMs = 550;
@@ -477,12 +515,13 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       const nextIds = chronoTrips.slice(0, stepIdx + 1).map((t) => t.id);
       const prevState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, prevIds);
       const nextState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, nextIds);
-      const { hasUpgrade, isMajor } = detectStepUpgrade(prevState, nextState);
+      const { targets, isMajor } = detectStepUpgrades(prevState, nextState, trip.id);
+      const hasUpgrade = targets.length > 0;
       const stepStartMs = cursorMs;
       const stepDurationMs = hasUpgrade ? 3850 : 2850;
       cursorMs += stepDurationMs;
 
-      // BEAT 1: Build the landmark with 3D golden spotlight beacon & pure uploaded photo card
+      // BEAT 1: Build the landmark with 3D golden spotlight beacon & crisp photo + title + date/location card
       const buildTid = window.setTimeout(() => {
         setPlaybackTripIds(nextIds);
         setSelectedBiome(trip.biome);
@@ -493,7 +532,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         setGrowthBanner({
           photoUrl: rawPhoto ? withBasePath(rawPhoto) : null,
           title: trip.title,
-          showUp: false,
+          date: trip.date,
+          location: trip.location,
         });
 
         if (!hasUpgrade) {
@@ -505,11 +545,10 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       }, stepStartMs);
       timersRef.current.push(buildTid);
 
-      // BEAT 2 (+1250ms): Crisp iconic "UP!" badge pop + 3D celebration jump & hearts!
+      // BEAT 2 (+1250ms): Pop 3D "UP!" sprites directly beside every upgraded building/object on the island!
       if (hasUpgrade) {
         const upgradeTid = window.setTimeout(() => {
-          setGrowthBanner((prev) => (prev ? { ...prev, showUp: true } : prev));
-          setUpgradeBurstSeq((n) => n + 1);
+          setUpgradeBurst((prev) => ({ seq: (prev?.seq ?? 0) + 1, targets }));
           setLevelFlash(true);
           const clr = window.setTimeout(() => setLevelFlash(false), 1500);
           timersRef.current.push(clr);
@@ -529,7 +568,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       setLevelFlash(false);
       setPlaybackTripIds(null);
       setIntroStage("done");
-      setUpgradeBurstSeq((n) => n + 1);
+      setUpgradeBurst((prev) => ({ seq: (prev?.seq ?? 0) + 1, targets: [] }));
       if (isFirstIntro) {
         setJustUnlocked(true);
         const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
@@ -872,7 +911,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           selectedBiome={selectedBiome}
           selectedTripId={selectedTripId}
           cameraFocusTripId={photoOpen ? selectedTripId : null}
-          upgradeBurstSeq={upgradeBurstSeq}
+          upgradeBurst={upgradeBurst}
           activeCombo={activeCombo}
           activeEnding={activeEnding}
           skyOverride={skyOverride}
@@ -1603,31 +1642,27 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           </div>
         )}
 
-        {/* Top-Center Minimalist Growth Photo Card (+ pure iconic "UP!" badge on upgrade) */}
+        {/* Top-Center Minimalist Growth Photo Card (Uploaded Photo + Title + Date · Location; 3D "UP!" floats beside upgraded buildings!) */}
         {!dnaOpen && (
           growthBanner ? (
-            <div className="self-center pointer-events-none flex items-center gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
-              {/* Pure Lossless Uploaded Photo Card (ZERO extra metadata clutter!) */}
-              <div className="relative rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] p-1 shadow-[0_4px_0_#2b1f16] overflow-hidden">
-                {growthBanner.photoUrl ? (
+            <div className="self-center pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
+              <div className="w-48 sm:w-60 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] p-1.5 shadow-[0_4px_0_#2b1f16] overflow-hidden">
+                {growthBanner.photoUrl && (
                   <img
                     src={growthBanner.photoUrl}
                     alt={growthBanner.title}
-                    className="w-44 h-28 sm:w-56 sm:h-36 object-cover rounded-xl block"
+                    className="w-full h-28 sm:h-36 object-cover rounded-xl block"
                   />
-                ) : (
-                  <div className="px-4 py-2 text-xs sm:text-sm font-extrabold text-[#2b1f16]">
+                )}
+                <div className="px-1.5 pt-1.5 pb-0.5 text-center">
+                  <div className="text-[11px] sm:text-xs font-extrabold text-[#2b1f16] leading-tight truncate">
                     {growthBanner.title}
                   </div>
-                )}
-              </div>
-
-              {/* Beat 2: Pure Iconic EYEZMAZE "UP!" Badge ONLY */}
-              {growthBanner.showUp && (
-                <div className="px-3 py-1.5 rounded-2xl bg-[#ffe44d] border-2 border-[#2b1f16] shadow-[0_4px_0_#2b1f16] text-sm sm:text-base font-black tracking-wider text-[#2b1f16] animate-in zoom-in-75 duration-200">
-                  UP!
+                  <div className="mt-0.5 text-[10px] font-semibold text-[#6d5947] leading-tight truncate">
+                    {growthBanner.date} · {growthBanner.location}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           ) : storyTourIdx !== null && island.tripsOnIsland[storyTourIdx] ? (
             <div className="self-center pointer-events-auto max-w-full">

@@ -88,13 +88,23 @@ import { growSound } from "@/lib/soundFx";
 
 export type SkyMode = "auto" | "day" | "sunset" | "aurora";
 
+export type UpgradeVisualTarget =
+  | { kind: "biome"; biome: BiomeType; level: 2 | 3 }
+  | { kind: "rail" }
+  | { kind: "family"; memberIndex: 1 | 2 | 3 }
+  | { kind: "rainbow" }
+  | { kind: "biplane" }
+  | { kind: "paperPlanes" }
+  | { kind: "ufo" }
+  | { kind: "trip"; tripId: string };
+
 interface GrowIsland3DProps {
   island: ComputedIslandState;
   selectedBiome: BiomeType | null;
   selectedTripId?: string | null;
   cameraFocusTripId?: string | null;
-  /** Monotonic counter incremented on Beat 2 of growth playback to fire 3D upgrade celebration VFX! */
-  upgradeBurstSeq?: number;
+  /** Fired on Beat 2 of growth playback to pop 3D "UP!" badges right beside each upgraded building/object! */
+  upgradeBurst?: { seq: number; targets: UpgradeVisualTarget[] } | null;
   activeCombo: ComboId | null;
   activeEnding: SecretEndingId | null;
   skyOverride: SkyMode;
@@ -316,6 +326,138 @@ class FloatingHeartSystem {
       const fadeOut = p > 0.65 ? Math.max(0.001, 1 - (p - 0.65) / 0.35) : 1;
       const sc = h.targetScale * popIn * fadeOut * (1 + Math.sin(popIn * Math.PI) * 0.22);
       h.mesh.scale.setScalar(Math.max(0.001, sc));
+    }
+  }
+}
+
+/** Crisp EYEZMAZE Yellow-Ink "UP!" Sprite Texture rendered directly in 3D space beside upgraded buildings! */
+function createUpBadgeTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+
+  const drawRoundRect = (x: number, y: number, rw: number, rh: number, r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + rw - r, y);
+    ctx.quadraticCurveTo(x + rw, y, x + rw, y + r);
+    ctx.lineTo(x + rw, y + rh - r);
+    ctx.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+    ctx.lineTo(x + r, y + rh);
+    ctx.quadraticCurveTo(x, y + rh, x, y + rh - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  };
+
+  // Hard EYEZMAZE comic drop shadow
+  drawRoundRect(22, 24, w - 44, h - 38, 34);
+  ctx.fillStyle = "#2b1f16";
+  ctx.fill();
+
+  // Vibrant sunshine-yellow pill body + bold jet-black ink outline
+  drawRoundRect(22, 14, w - 44, h - 38, 34);
+  ctx.fillStyle = "#ffe44d";
+  ctx.fill();
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "#2b1f16";
+  ctx.stroke();
+
+  // Crisp chunky "UP!" lettering
+  ctx.fillStyle = "#2b1f16";
+  ctx.font = "900 58px -apple-system, BlinkMacSystemFont, 'SF Pro Rounded', 'Helvetica Neue', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("UP!", w / 2 + 2, h / 2 - 4);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+interface FloatingUpBadge {
+  sprite: THREE.Sprite;
+  basePos: THREE.Vector3;
+  age: number;
+  maxLife: number;
+  delay: number;
+}
+
+class FloatingUpBadgeSystem {
+  group = new THREE.Group();
+  private badges: FloatingUpBadge[] = [];
+  private tex: THREE.CanvasTexture | null = null;
+
+  private ensureTex(): THREE.CanvasTexture {
+    if (!this.tex) {
+      this.tex = createUpBadgeTexture();
+    }
+    return this.tex;
+  }
+
+  emit(worldPos: THREE.Vector3, delay = 0) {
+    const mat = new THREE.SpriteMaterial({
+      map: this.ensureTex(),
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(worldPos);
+    sprite.scale.set(0.01, 0.01, 1);
+    sprite.renderOrder = 999;
+    sprite.userData.outlineParameters = { visible: false };
+    this.group.add(sprite);
+    this.badges.push({
+      sprite,
+      basePos: worldPos.clone(),
+      age: -delay,
+      maxLife: 2.35,
+      delay,
+    });
+  }
+
+  update(dt: number, time: number) {
+    for (let i = this.badges.length - 1; i >= 0; i--) {
+      const b = this.badges[i];
+      b.age += dt;
+      if (b.age < 0) continue;
+      if (b.age >= b.maxLife) {
+        this.group.remove(b.sprite);
+        b.sprite.material.dispose();
+        this.badges.splice(i, 1);
+        continue;
+      }
+      const p = b.age / b.maxLife;
+      // Elastic pop-in -> gentle upward float -> clean fade-out
+      const pop = p < 0.14 ? Math.sin((p / 0.14) * (Math.PI * 0.65)) * 1.16 : 1.0;
+      const settle = p >= 0.14 && p < 0.25 ? 1.12 - ((p - 0.14) / 0.11) * 0.12 : pop;
+      const fadeOut = p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1;
+      const sc = Math.max(0.01, settle * (p > 0.72 ? 0.9 + fadeOut * 0.1 : 1));
+      b.sprite.scale.set(1.22 * sc, 0.61 * sc, 1);
+      b.sprite.position.set(
+        b.basePos.x,
+        b.basePos.y + p * 0.45 + Math.sin(time * 6.5 + i) * 0.04,
+        b.basePos.z
+      );
+      b.sprite.material.opacity = Math.min(1, p * 9) * fadeOut;
+    }
+  }
+
+  dispose() {
+    this.badges.forEach((b) => {
+      this.group.remove(b.sprite);
+      b.sprite.material.dispose();
+    });
+    this.badges = [];
+    if (this.tex) {
+      this.tex.dispose();
+      this.tex = null;
     }
   }
 }
@@ -795,7 +937,7 @@ export default function GrowIsland3D({
   selectedBiome,
   selectedTripId,
   cameraFocusTripId,
-  upgradeBurstSeq = 0,
+  upgradeBurst = null,
   activeCombo,
   activeEnding,
   skyOverride,
@@ -856,6 +998,7 @@ export default function GrowIsland3D({
   const collisionWorldRef = useRef<SpatialCollisionWorld>(new SpatialCollisionWorld());
   const particleSysRef = useRef<ClayParticleSystem | null>(null);
   const heartSysRef = useRef<FloatingHeartSystem | null>(null);
+  const upBadgeSysRef = useRef<FloatingUpBadgeSystem | null>(null);
   const hasMountedTripsRef = useRef(false);
   const prevFamilyCountRef = useRef<number | null>(null);
   const prevRailTierRef = useRef<TrainTier | null>(null);
@@ -1150,10 +1293,22 @@ export default function GrowIsland3D({
     }
   }, [selectedTripId, selectedBiome, island.archetype, island.slotAllocation]);
 
-  // Beat 2 Upgrade Celebration Burst: All visible Onkys cheer & jump with 3D hearts + golden confetti!
+  // Beat 2 Upgrade Celebration Burst: Pop 3D "UP!" badges right beside EVERY upgraded building/object + Onky cheers!
   useEffect(() => {
-    if (upgradeBurstSeq === 0) return;
-    const { heroOnky, partnerOnky, kidA, kidB, buildBeacon, flashLight } = dynamicRefs.current;
+    if (!upgradeBurst || upgradeBurst.seq === 0) return;
+    const {
+      heroOnky,
+      partnerOnky,
+      kidA,
+      kidB,
+      trainLoco,
+      propPlaneRoot,
+      miniUfoRoot,
+      buildBeacon,
+      flashLight,
+    } = dynamicRefs.current;
+    const bp = getIslandBlueprint(island.archetype);
+
     const onkys = [heroOnky, partnerOnky, kidA, kidB];
     onkys.forEach((o, i) => {
       if (!o || !o.root.visible || o.isDragged) return;
@@ -1166,41 +1321,117 @@ export default function GrowIsland3D({
       heartSysRef.current?.emit(new THREE.Vector3(o.pos.x, o.pos.y + 0.78, o.pos.z), i === 0 ? 4 : 3);
     });
 
-    const placed = selectedTripId ? island.slotAllocation.byTripId[selectedTripId] : null;
-    const bx = placed ? placed.slot.x : 0;
-    const by = placed ? placed.slot.y : 0.65;
-    const bz = placed ? placed.slot.z : 0.3;
+    const resolveTargetPos = (t: UpgradeVisualTarget): THREE.Vector3 | null => {
+      if (t.kind === "biome") {
+        const latestInBiome = island.biomes[t.biome].trips[island.biomes[t.biome].trips.length - 1];
+        const latestPlaced = latestInBiome ? island.slotAllocation.byTripId[latestInBiome.id] : null;
+        if (t.biome === "mountain") {
+          if (t.level === 2) {
+            return new THREE.Vector3(bp.upgradeAnchors.chalet.x + 0.35, 1.85, bp.upgradeAnchors.chalet.z);
+          }
+          return new THREE.Vector3(bp.mountain.x + 0.55, 0.96 + bp.mountain.height + 0.35, bp.mountain.z);
+        }
+        if (t.biome === "city" && t.level === 3) {
+          return new THREE.Vector3(bp.upgradeAnchors.skyscraper.x + 0.42, 2.05, bp.upgradeAnchors.skyscraper.z);
+        }
+        if (t.biome === "forest") {
+          const anchor = t.level === 3 ? bp.upgradeAnchors.vinyl : bp.upgradeAnchors.mushroom;
+          return new THREE.Vector3(anchor.x + 0.35, 1.48, anchor.z);
+        }
+        if (t.biome === "coast" && t.level === 3) {
+          return new THREE.Vector3(bp.slots.lighthouse.x + 0.38, 1.98, bp.slots.lighthouse.z);
+        }
+        if (t.biome === "wonder" && t.level === 3) {
+          return new THREE.Vector3(bp.slots.wonder.x + 0.45, 2.48, bp.slots.wonder.z);
+        }
+        if (latestPlaced) {
+          return new THREE.Vector3(latestPlaced.slot.x + 0.42, latestPlaced.slot.y + 1.38, latestPlaced.slot.z);
+        }
+        const [bx, by, bz] = bp.onkyBiomeSpots[t.biome];
+        return new THREE.Vector3(bx + 0.3, by + 1.35, bz);
+      }
+      if (t.kind === "rail") {
+        if (trainLoco) {
+          return new THREE.Vector3(trainLoco.position.x, trainLoco.position.y + 1.05, trainLoco.position.z);
+        }
+        return new THREE.Vector3(0.4, 1.55, 1.25);
+      }
+      if (t.kind === "family") {
+        const member = t.memberIndex === 1 ? partnerOnky : t.memberIndex === 2 ? kidA : kidB;
+        if (member) {
+          return new THREE.Vector3(member.pos.x + 0.35, member.pos.y + 1.12, member.pos.z);
+        }
+        return new THREE.Vector3(0.7, 1.55, 1.4);
+      }
+      if (t.kind === "rainbow") {
+        return new THREE.Vector3(bp.mountain.x * 0.45 + 0.85, 2.7, bp.mountain.z - 0.15);
+      }
+      if (t.kind === "biplane") {
+        if (propPlaneRoot) {
+          return new THREE.Vector3(propPlaneRoot.position.x, propPlaneRoot.position.y + 0.62, propPlaneRoot.position.z);
+        }
+        return new THREE.Vector3(-2.4, 3.8, -0.8);
+      }
+      if (t.kind === "paperPlanes") {
+        return new THREE.Vector3(1.1, 2.95, 0.15);
+      }
+      if (t.kind === "ufo") {
+        if (miniUfoRoot) {
+          return new THREE.Vector3(miniUfoRoot.position.x + 0.55, miniUfoRoot.position.y + 0.35, miniUfoRoot.position.z);
+        }
+        return new THREE.Vector3(0.8, 4.3, -0.5);
+      }
+      if (t.kind === "trip") {
+        const placed = island.slotAllocation.byTripId[t.tripId];
+        if (placed) {
+          return new THREE.Vector3(placed.slot.x + 0.42, placed.slot.y + 1.38, placed.slot.z);
+        }
+      }
+      return null;
+    };
 
-    if (buildBeacon) {
-      buildBeacon.group.position.set(bx, by + 0.03, bz);
+    // Emit crisp 3D "UP!" badges right beside every upgraded building/object (deduped so badges never stack!)
+    const emittedPositions: THREE.Vector3[] = [];
+    upgradeBurst.targets.forEach((target) => {
+      const pos = resolveTargetPos(target);
+      if (!pos) return;
+      if (emittedPositions.some((ep) => ep.distanceTo(pos) < 0.85)) return;
+      emittedPositions.push(pos);
+      const delay = (emittedPositions.length - 1) * 0.14;
+      upBadgeSysRef.current?.emit(pos, delay);
+      particleSysRef.current?.emitBurst(
+        new THREE.Vector3(pos.x, Math.max(0.55, pos.y - 0.5), pos.z),
+        10,
+        0xffe44d,
+        {
+          speed: 1.9,
+          upSpeed: 2.9,
+          floorY: 0.45,
+          bounce: 0.45,
+          scale: 0.88,
+          life: 0.95,
+        }
+      );
+    });
+
+    const primary = emittedPositions[0];
+    const placed = selectedTripId ? island.slotAllocation.byTripId[selectedTripId] : null;
+    const bx = primary ? primary.x : placed ? placed.slot.x : 0;
+    const by = placed ? placed.slot.y : 0.65;
+    const bz = primary ? primary.z : placed ? placed.slot.z : 0.3;
+
+    if (buildBeacon && placed) {
+      buildBeacon.group.position.set(placed.slot.x, placed.slot.y + 0.03, placed.slot.z);
       buildBeacon.group.visible = true;
       buildBeacon.age = 0;
-      buildBeacon.maxAge = 2.1;
+      buildBeacon.maxAge = 2.0;
       buildBeacon.active = true;
     }
     if (flashLight) {
       flashLight.position.set(bx, by + 1.2, bz);
-      flashLight.intensity = 6.2;
+      flashLight.intensity = 6.0;
     }
-    if (particleSysRef.current) {
-      particleSysRef.current.emitBurst(new THREE.Vector3(bx, by + 0.45, bz), 14, 0xffe44d, {
-        speed: 2.2,
-        upSpeed: 3.4,
-        floorY: by,
-        bounce: 0.45,
-        scale: 0.95,
-        life: 1.05,
-      });
-      particleSysRef.current.emitBurst(new THREE.Vector3(bx, by + 0.55, bz), 10, 0x9be632, {
-        speed: 1.9,
-        upSpeed: 3.1,
-        floorY: by,
-        bounce: 0.4,
-        scale: 0.82,
-        life: 0.95,
-      });
-    }
-  }, [upgradeBurstSeq, selectedTripId, island.slotAllocation]);
+  }, [upgradeBurst, selectedTripId, island]);
 
   // 1. Initialize Three.js Scene & Load 20 CC0 GLB Models + 6 Route-A Clay Sprites
   useEffect(() => {
@@ -1571,6 +1802,12 @@ export default function GrowIsland3D({
     const heartSys = new FloatingHeartSystem();
     scene.add(heartSys.group);
     heartSysRef.current = heartSys;
+
+    // Authentic EYEZMAZE 3D Floating "UP!" Sprites beside upgraded buildings & objects!
+    const upBadgeSys = new FloatingUpBadgeSystem();
+    disableOutlineOnObject(upBadgeSys.group);
+    scene.add(upBadgeSys.group);
+    upBadgeSysRef.current = upBadgeSys;
 
     // Authentic EYEZMAZE Onky Family: 2 Adults (Yellow + Pink) + 2 Little Kids (Peach + Sky-Blue) at MAX!
     const [adult1Spot, adult2Spot, kid1Spot, kid2Spot] = SCENE_LAYOUT.onkyHomeSpots;
@@ -2429,6 +2666,7 @@ export default function GrowIsland3D({
       }
       lastParticleChildCount = curParticleCount;
       heartSys.update(dt, time);
+      upBadgeSys.update(dt, time);
       if (dragHeartCooldown > 0) dragHeartCooldown -= dt;
 
       // 1. GPU Rolling Ocean Waves + Desert Dune Ripples + Off-Island Surroundings + Drifting Summer Clouds + Soaring Seagulls
@@ -3338,6 +3576,7 @@ export default function GrowIsland3D({
       sunlightHaloTex.dispose();
       dropShadowTex.dispose();
       rippleTex.dispose();
+      upBadgeSys.dispose();
       controls.dispose();
       renderer.dispose();
     };
