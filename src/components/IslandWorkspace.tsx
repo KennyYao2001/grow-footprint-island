@@ -71,7 +71,20 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   );
   const [selectedYear, setSelectedYear] = useState<string | null>(null);
   const [playbackOrder, setPlaybackOrder] = useState<BiomeType[] | null>(null);
-  const [playbackTripIds, setPlaybackTripIds] = useState<string[] | null>(null);
+  const hasPublicTripsOnLoad =
+    IS_PUBLIC_MODE &&
+    initialTrips.some((t) => !/^demo\b/i.test(extractYear(t)));
+  // Progressive 3-Act Opening (Public Showcase only):
+  // "idle" = clean LV.0 deserted island + centered CTA button
+  // "playing" = unhurried chronological 1-by-1 growth playback (no skip button, original 1750ms pace)
+  // "done" = full exploration mode (unlocks 🎬 story tour, utility buttons, and bottom 6-biome dock)
+  const [introStage, setIntroStage] = useState<"idle" | "playing" | "done">(
+    hasPublicTripsOnLoad ? "idle" : "done"
+  );
+  const [justUnlocked, setJustUnlocked] = useState(false);
+  const [playbackTripIds, setPlaybackTripIds] = useState<string[] | null>(
+    hasPublicTripsOnLoad ? [] : null
+  );
 
   // Clean by default: photo card closed, combo theater off, secret ending off!
   const [selectedBiome, setSelectedBiome] = useState<BiomeType | null>(null);
@@ -192,11 +205,19 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     [trips, selectedYear, playbackOrder, activeEnding, archetypeOverride, playbackTripIds]
   );
 
+  // Full-island trip count & photo list for the active year (even while on LV.0 deserted intro!)
+  const fullYearTrips = useMemo(
+    () =>
+      computeAnnualIslandState(trips, selectedYear, undefined, null, archetypeOverride)
+        .tripsOnIsland,
+    [trips, selectedYear, archetypeOverride]
+  );
+
   // Idle Background Photo Preloader: silently warm browser image cache for the active island's photos
-  // 1.2s after mount so clicking any 3D model opens its crisp HD photo instantaneously with zero lag!
+  // 1.1s after mount (even during the LV.0 deserted intro!) so clicking any 3D model opens its crisp HD photo instantaneously!
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const urls = island.tripsOnIsland
+    const urls = fullYearTrips
       .flatMap((t) => (t.photos || []).map((p) => p.url))
       .filter((u) => Boolean(u) && !u.startsWith("data:"));
     if (urls.length === 0) return;
@@ -216,7 +237,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       cancelled = true;
       window.clearTimeout(tid);
     };
-  }, [island.year, island.tripsOnIsland]);
+  }, [island.year, fullYearTrips]);
 
   // Keyboard shortcuts: 1-6 select biomes, Space replay, R smooth camera reset, Esc close panels
   useEffect(() => {
@@ -233,6 +254,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       if (importerOpen || postcardUrl) return;
 
       if (e.key >= "1" && e.key <= "6") {
+        if (introStage !== "done") return;
         const idx = Number(e.key) - 1;
         const b = BIOME_ORDER[idx];
         if (b) handleDockBiomeClick(b);
@@ -241,7 +263,11 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         showWhisper("🧭 正在平滑复位 3D 视角", 2200);
       } else if (e.code === "Space") {
         e.preventDefault();
-        handleAutoPlay();
+        if (introStage === "idle") {
+          handleStartIntro();
+        } else if (introStage === "done") {
+          handleAutoPlay();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -323,7 +349,6 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   const handleSelectYear = (year: string) => {
     clearTimers();
     setPlaybackOrder(null);
-    setPlaybackTripIds(null);
     setActiveCombo(null);
     setActiveEnding(null);
     setArchetypeOverride(null);
@@ -335,7 +360,15 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
 
     const nextIsland = computeAnnualIslandState(trips, year);
     const archName = ARCHETYPE_META[nextIsland.archetype].name;
-    showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点击任意 3D 模型即可查看旅行原图`);
+    if (introStage !== "done" && nextIsland.tripsOnIsland.length > 0) {
+      setIntroStage("idle");
+      setPlaybackTripIds([]);
+      showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点击下方按钮开启足迹成长之旅~`, 3800);
+    } else {
+      setIntroStage("done");
+      setPlaybackTripIds(null);
+      showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点击任意 3D 模型即可查看旅行原图`);
+    }
   };
 
   const handleSelectArchetype = (arch: IslandArchetype | null) => {
@@ -375,22 +408,36 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
 
   // 4-Act Chronological Evolution Replay: Hero Onky builds each 3D model 1-by-1 in travel-date order,
   // visibly evolving across 4 Island Eras and celebrating every Secret Recipe unlock!
-  const handleAutoPlay = () => {
+  const handleAutoPlay = (isFirstIntro = false) => {
     clearTimers();
     setActiveCombo(null);
     setActiveEnding(null);
     setTrainTierOverride(null);
     setPhotoOpen(false);
+    setDnaOpen(false);
     setPlaybackOrder(null);
 
     const fullIsland = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride);
     const chronoTrips = fullIsland.tripsOnIsland;
-    if (chronoTrips.length === 0) return;
+    if (chronoTrips.length === 0) {
+      setIntroStage("done");
+      setPlaybackTripIds(null);
+      return;
+    }
+
+    if (isFirstIntro || introStage !== "done") {
+      setIntroStage("playing");
+    }
 
     setPlaybackTripIds([]);
     setSelectedBiome(null);
     setSelectedTripId(null);
-    showWhisper(`🎬 正按时间线重播「${island.year} 岛」四幕演化历程（共 ${chronoTrips.length} 站）...`, 6000);
+    showWhisper(
+      isFirstIntro
+        ? `🌱 开启「${island.year} 岛」足迹成长之旅（共 ${chronoTrips.length} 站）...`
+        : `🎬 正按时间线重播「${island.year} 岛」四幕演化历程（共 ${chronoTrips.length} 站）...`,
+      6000
+    );
 
     const ERA_FANFARE_MSG: Record<number, string> = {
       2: "🏕️ 时代进化！迈入「旅人营地」— 迎来第 2 位伙伴、野花草坪与温暖路灯！",
@@ -444,10 +491,18 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         if (stepIdx === chronoTrips.length - 1) {
           const endTid = window.setTimeout(() => {
             setPlaybackTripIds(null);
+            setIntroStage("done");
+            if (isFirstIntro) {
+              setJustUnlocked(true);
+              const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
+              timersRef.current.push(hlTid);
+            }
             growSound.playMaxFanfare();
             showWhisper(
-              `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」演化完成！LV.${fullIsland.totalLevel}/${fullIsland.maxLevel}`,
-              5000
+              isFirstIntro
+                ? `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」成长完成！点任意 3D 地标看原图，或点右上角 🎬 开启故事导览~`
+                : `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」演化完成！LV.${fullIsland.totalLevel}/${fullIsland.maxLevel}`,
+              6500
             );
           }, 1450);
           timersRef.current.push(endTid);
@@ -455,6 +510,16 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       }, 350 + stepIdx * 1750);
       timersRef.current.push(tid);
     });
+  };
+
+  // Act 1 -> Act 2: Single prominent CTA button unlocks browser Web Audio BGM & begins chronological growth playback!
+  const handleStartIntro = () => {
+    didAutoStartBgmRef.current = true;
+    if (soundOn && bgmOn && !growSound.isBgmRunning()) {
+      growSound.startBgm();
+      setBgmActive(growSound.isBgmRunning());
+    }
+    handleAutoPlay(true);
   };
 
   const handleManualReset = () => {
@@ -502,6 +567,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       const found = trips.find((t) => t.id === rawTripId);
       if (found) {
         const y = extractYear(found);
+        setIntroStage("done");
+        setPlaybackTripIds(null);
         setSelectedYear(y);
         setSelectedBiome(found.biome);
         setSelectedTripId(found.id);
@@ -587,6 +654,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   };
 
   const handleSelectTripOnIsland = (tripId: string, biome: BiomeType) => {
+    if (introStage === "playing") return;
     stopStoryTour();
     growSound.playShutter();
     setSelectedBiome(biome);
@@ -816,32 +884,43 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               })}
             </div>
 
-            {/* Clickable Island DNA & 8-Terrain Switcher Pill */}
-            <button
-              onClick={() => {
-                setDnaOpen((v) => !v);
-                growSound.playPop();
-              }}
-              className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition shrink-0 ${
-                dnaOpen
-                  ? "bg-[#ffe44d] text-[#2b1f16]"
-                  : "bg-[#fffef7] hover:bg-[#fff9dc] text-[#2b1f16]"
-              }`}
-              title="查看岛屿多样性星级、风貌DNA & 切换 8 种 3D 地形"
-            >
-              <span className="sm:hidden text-amber-500 font-extrabold">
-                ★{island.diversity.starRating}
-              </span>
-              <span className="hidden sm:inline text-amber-500 font-bold tracking-tight">
-                {"★".repeat(island.diversity.starRating)}
-              </span>
-              <span className="hidden lg:inline">{archInfo.name}</span>
-              <span className="text-[#c5b6a0]">·</span>
-              <span className="font-mono font-extrabold text-[#d9531e]">
-                LV.{island.totalLevel}/{island.maxLevel}
-              </span>
-              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${dnaOpen ? "rotate-180" : ""}`} />
-            </button>
+            {/* Clickable Island DNA & 8-Terrain Switcher Pill (live read-only level counter during intro) */}
+            {introStage === "done" ? (
+              <button
+                onClick={() => {
+                  setDnaOpen((v) => !v);
+                  growSound.playPop();
+                }}
+                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition shrink-0 ${
+                  dnaOpen
+                    ? "bg-[#ffe44d] text-[#2b1f16]"
+                    : "bg-[#fffef7] hover:bg-[#fff9dc] text-[#2b1f16]"
+                }`}
+                title="查看岛屿多样性星级、风貌DNA & 切换 8 种 3D 地形"
+              >
+                <span className="sm:hidden text-amber-500 font-extrabold">
+                  ★{island.diversity.starRating}
+                </span>
+                <span className="hidden sm:inline text-amber-500 font-bold tracking-tight">
+                  {"★".repeat(island.diversity.starRating)}
+                </span>
+                <span className="hidden lg:inline">{archInfo.name}</span>
+                <span className="text-[#c5b6a0]">·</span>
+                <span className="font-mono font-extrabold text-[#d9531e]">
+                  LV.{island.totalLevel}/{island.maxLevel}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${dnaOpen ? "rotate-180" : ""}`} />
+              </button>
+            ) : (
+              <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] shrink-0">
+                <span>{island.diversity.eraIcon}</span>
+                <span className="hidden sm:inline">{island.diversity.eraTitle}</span>
+                <span className="text-[#c5b6a0]">·</span>
+                <span className="font-mono font-extrabold text-[#d9531e]">
+                  LV.{island.totalLevel}/{island.maxLevel}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Right Capsule Group: Sky Switcher + Utility Controls + Local Studio Import */}
@@ -883,57 +962,63 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               </button>
             </div>
 
-            {/* Utility Capsule */}
+            {/* Utility Capsule (Progressive Disclosure: during intro only show audio controls; unlock 🎬/▶/↺/🧭/📷 after growth completes!) */}
             <div className="flex items-center gap-0.5 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-0.5 sm:p-1 shadow-[0_3px_0_#2b1f16] text-[#2b1f16] shrink-0">
-              <button
-                onClick={handleToggleStoryTour}
-                className={`p-1.5 rounded-xl transition ${
-                  storyTourIdx !== null
-                    ? "bg-[#9be632] text-[#2b1f16] border border-[#2b1f16]"
-                    : "text-[#0c68cf] hover:bg-[#e6f3ff]"
-                }`}
-                title={storyTourIdx !== null ? "结束旅行故事导览" : "旅行故事导览放映机（逐站自动推镜看原图）"}
-              >
-                <Clapperboard className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={handleAutoPlay}
-                className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
-                title="演示当年成长动画"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-              </button>
-              <button
-                onClick={handleManualReset}
-                className={`p-1.5 rounded-xl transition ${
-                  playbackTripIds !== null
-                    ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                    : "text-[#574232] hover:bg-[#f4eedd]"
-                }`}
-                title={playbackTripIds !== null ? "恢复全岛模型" : "清空重玩（变回初始荒岛）"}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setResetCamTrigger((n) => n + 1)}
-                className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
-                title="重置 3D 视角"
-              >
-                <Compass className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => {
-                  const snap = captureSnapshotRef.current?.();
-                  if (snap) {
-                    growSound.playShutter();
-                    setPostcardUrl(snap);
-                  }
-                }}
-                className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
-                title="拍一张年度成长岛明信片 PNG"
-              >
-                <Camera className="w-3.5 h-3.5" />
-              </button>
+              {introStage === "done" && (
+                <>
+                  <button
+                    onClick={handleToggleStoryTour}
+                    className={`p-1.5 rounded-xl transition ${
+                      storyTourIdx !== null
+                        ? "bg-[#9be632] text-[#2b1f16] border border-[#2b1f16]"
+                        : justUnlocked
+                        ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16] animate-pulse"
+                        : "text-[#0c68cf] hover:bg-[#e6f3ff]"
+                    }`}
+                    title={storyTourIdx !== null ? "结束旅行故事导览" : "旅行故事导览放映机（逐站自动推镜看原图）"}
+                  >
+                    <Clapperboard className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleAutoPlay(false)}
+                    className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
+                    title="演示当年成长动画"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                  <button
+                    onClick={handleManualReset}
+                    className={`p-1.5 rounded-xl transition ${
+                      playbackTripIds !== null
+                        ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                        : "text-[#574232] hover:bg-[#f4eedd]"
+                    }`}
+                    title={playbackTripIds !== null ? "恢复全岛模型" : "清空重玩（变回初始荒岛）"}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setResetCamTrigger((n) => n + 1)}
+                    className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                    title="重置 3D 视角"
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      const snap = captureSnapshotRef.current?.();
+                      if (snap) {
+                        growSound.playShutter();
+                        setPostcardUrl(snap);
+                      }
+                    }}
+                    className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                    title="拍一张年度成长岛明信片 PNG"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
               <button
                 data-audio-control="true"
                 onClick={toggleBgm}
@@ -1584,58 +1669,88 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         </div>
       )}
 
-      {/* 5. Bottom-Center Classic EYEZMAZE GROW Tactile Item Panel Dock (fits 100% inside 360px+ phones!) */}
+      {/* 5. Bottom-Center Progressive 3-Act Bar:
+             Act 1 ("idle"): Single prominent EYEZMAZE CTA button on deserted island
+             Act 2 ("playing"): Clean live evolution counter pill (no skip button, uninterrupted show)
+             Act 3 ("done"): Full 6-Biome + ✨ Secret Ending tactile dock */}
       <div className="fixed bottom-3 sm:bottom-4 inset-x-2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-20 flex justify-center pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl px-1.5 py-1 sm:px-2 sm:py-1.5 shadow-[0_4px_0_#2b1f16] whitespace-nowrap max-w-full overflow-x-auto">
-          {/* 6 Biomes (Global Travel Archetypes + Island-Themed World Aliases!) */}
-          {BIOME_ORDER.map((b) => {
-            const meta = getBiomeDisplayMeta(b, island.archetype);
-            const state = island.biomes[b];
-            const isSel = photoOpen && selectedBiome === b;
-            const lv = state.level;
-            return (
-              <button
-                key={b}
-                onClick={() => handleDockBiomeClick(b)}
-                className={`relative inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 active:translate-y-[1px] ${
-                  isSel
-                    ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                    : lv > 0
-                    ? "text-[#2b1f16] hover:bg-[#f4eedd]"
-                    : "text-[#9c8c7a] hover:text-[#2b1f16] hover:bg-[#f4eedd]"
-                }`}
-                title={`${meta.label} (${lv === 3 ? "MAX" : `LV.${lv}`}) — 点击看照片`}
-              >
-                <span className="text-sm leading-none">{meta.icon}</span>
-                <span className="hidden md:inline">{meta.short}</span>
-                {lv > 0 && (
-                  <span
-                    className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full border border-[#2b1f16] ${
-                      lv === 3 ? "bg-[#ffe44d]" : "bg-[#8cd61e]"
-                    }`}
-                  />
-                )}
-              </button>
-            );
-          })}
-
-          {/* On-Demand Secret Ending Cycler */}
-          <div className="w-[2px] h-5 bg-[#e3d7c1] mx-0.5 sm:mx-1 shrink-0" />
+        {introStage === "idle" ? (
           <button
-            onClick={handleCycleEnding}
-            className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${
-              activeEnding
-                ? "bg-[#a78bfa] text-[#2b1f16] border border-[#2b1f16]"
-                : "text-[#574232] hover:bg-[#f4eedd]"
-            }`}
-            title="点击切换/关闭年度彩蛋结局（UFO / 火箭 / 云鲸 / 热气球）"
+            type="button"
+            onClick={handleStartIntro}
+            className="pointer-events-auto group inline-flex items-center gap-2 sm:gap-2.5 px-4 sm:px-6 py-2.5 sm:py-3.5 rounded-2xl bg-[#ffe44d] hover:bg-[#ffd61a] text-[#2b1f16] border-2 border-[#2b1f16] shadow-[0_5px_0_#2b1f16] active:translate-y-[3px] active:shadow-[0_2px_0_#2b1f16] transition font-extrabold text-[13px] sm:text-base whitespace-nowrap"
           >
-            <span>{activeEnding ? SECRET_ENDING_META[activeEnding].icon : "✨"}</span>
-            <span className="hidden sm:inline">
-              {activeEnding ? SECRET_ENDING_META[activeEnding].title.slice(0, 4) : "彩蛋"}
+            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#2b1f16] text-[#ffe44d] group-hover:scale-110 transition-transform shrink-0">
+              <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+            </span>
+            <span>开启 {island.year} 足迹成长之旅</span>
+            <span className="px-2 py-0.5 rounded-full bg-[#fffef7] border border-[#2b1f16] text-[11px] sm:text-xs font-mono font-bold text-[#d9531e] shrink-0">
+              共 {fullYearTrips.length} 站
             </span>
           </button>
-        </div>
+        ) : introStage === "playing" ? (
+          <div className="pointer-events-none inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#fffef7]/95 border-2 border-[#2b1f16] text-xs font-extrabold text-[#2b1f16] shadow-[0_4px_0_#2b1f16] whitespace-nowrap">
+            <span className="inline-block w-2 h-2 rounded-full bg-[#8cd61e] animate-pulse" />
+            <span>
+              {island.diversity.eraIcon} {island.diversity.eraTitle}
+            </span>
+            <span className="text-[#c5b6a0]">·</span>
+            <span className="font-mono text-[#d9531e]">
+              {playbackTripIds?.length ?? 0}/{fullYearTrips.length} 站建造中...
+            </span>
+          </div>
+        ) : (
+          <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl px-1.5 py-1 sm:px-2 sm:py-1.5 shadow-[0_4px_0_#2b1f16] whitespace-nowrap max-w-full overflow-x-auto animate-in fade-in slide-in-from-bottom-2 duration-300">
+            {/* 6 Biomes (Global Travel Archetypes + Island-Themed World Aliases!) */}
+            {BIOME_ORDER.map((b) => {
+              const meta = getBiomeDisplayMeta(b, island.archetype);
+              const state = island.biomes[b];
+              const isSel = photoOpen && selectedBiome === b;
+              const lv = state.level;
+              return (
+                <button
+                  key={b}
+                  onClick={() => handleDockBiomeClick(b)}
+                  className={`relative inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 active:translate-y-[1px] ${
+                    isSel
+                      ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
+                      : lv > 0
+                      ? "text-[#2b1f16] hover:bg-[#f4eedd]"
+                      : "text-[#9c8c7a] hover:text-[#2b1f16] hover:bg-[#f4eedd]"
+                  }`}
+                  title={`${meta.label} (${lv === 3 ? "MAX" : `LV.${lv}`}) — 点击看照片`}
+                >
+                  <span className="text-sm leading-none">{meta.icon}</span>
+                  <span className="hidden md:inline">{meta.short}</span>
+                  {lv > 0 && (
+                    <span
+                      className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full border border-[#2b1f16] ${
+                        lv === 3 ? "bg-[#ffe44d]" : "bg-[#8cd61e]"
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+
+            {/* On-Demand Secret Ending Cycler */}
+            <div className="w-[2px] h-5 bg-[#e3d7c1] mx-0.5 sm:mx-1 shrink-0" />
+            <button
+              onClick={handleCycleEnding}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${
+                activeEnding
+                  ? "bg-[#a78bfa] text-[#2b1f16] border border-[#2b1f16]"
+                  : "text-[#574232] hover:bg-[#f4eedd]"
+              }`}
+              title="点击切换/关闭年度彩蛋结局（UFO / 火箭 / 云鲸 / 热气球）"
+            >
+              <span>{activeEnding ? SECRET_ENDING_META[activeEnding].icon : "✨"}</span>
+              <span className="hidden sm:inline">
+                {activeEnding ? SECRET_ENDING_META[activeEnding].title.slice(0, 4) : "彩蛋"}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 6. Apple Photos Importer Modal (Local Studio Edition only — completely tree-shaken out of Public Showcase builds) */}
