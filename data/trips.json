@@ -233,7 +233,7 @@
     "id": "trip-1797055110260-t873",
     "title": "坦帕 · 西耶斯塔白沙滩",
     "location": "美国 · 佛罗里达 · Siesta Beach",
-    "date": "2026.12",
+    "date": "2026.01",
     "biome": "coast",
     "customAsset": {
       "kind": "coastal-villa",
@@ -843,7 +843,7 @@
     "id": "trip-1797056354037-tddb",
     "title": "迈阿密 · 大沼泽鳄鱼公园",
     "location": "美国 · 佛罗里达 · 大沼泽国家公园",
-    "date": "2026.12",
+    "date": "2026.01",
     "biome": "forest",
     "customAsset": {
       "kind": "camp-outdoor",
@@ -1526,7 +1526,7 @@
     "id": "trip-1797057904033-ajyq",
     "title": "迈阿密 · 霓虹天际线与邮轮港",
     "location": "美国 · 佛罗里达 · 迈阿密",
-    "date": "2026.12",
+    "date": "2026.01",
     "biome": "city",
     "customAsset": {
       "kind": "city-skyline",
@@ -2143,7 +2143,7 @@
     "id": "trip-1797060257989-bg6r",
     "title": "圣塔克拉拉大学 · 梦幻紫藤花廊",
     "location": "美国 · 加州 · Santa Clara University",
-    "date": "2026.12",
+    "date": "2026.03",
     "biome": "heritage",
     "customAsset": {
       "kind": "sakura-shrine",
@@ -2880,7 +2880,7 @@
     "id": "trip-1797060921545-elrc",
     "title": "CMU · 卡内基梅隆毕业纪念",
     "location": "美国 · 匹兹堡 · Carnegie Mellon University",
-    "date": "2026.12",
+    "date": "2026.05",
     "biome": "heritage",
     "customAsset": {
       "kind": "castle-europe",
@@ -3566,7 +3566,7 @@
     "id": "trip-1797061551010-azna",
     "title": "雷尼尔雪山 · 天堂草甸与倒影湖",
     "location": "美国 · 华盛顿州 · Mount Rainier",
-    "date": "2026.12",
+    "date": "2026.07",
     "biome": "mountain",
     "customAsset": {
       "kind": "alpine-chalet",
@@ -4218,7 +4218,7 @@
     "id": "trip-1797063239122-siv7",
     "title": "2026 美加墨世界杯 · 大力神杯",
     "location": "北美 · 美加墨联合举办 · FIFA 2026",
-    "date": "2026.12",
+    "date": "2026.06",
     "biome": "wonder",
     "customAsset": {
       "kind": "ferris-wheel",
@@ -4676,7 +4676,7 @@
     "id": "trip-1797064435433-edtq",
     "title": "加州三大国家公园 · 死亡谷/红杉/国王峡谷",
     "location": "美国 · 加州 · 死亡谷 · 红杉 · 国王峡谷",
-    "date": "2026.12",
+    "date": "2026.08",
     "biome": "mountain",
     "customAsset": {
       "kind": "arch-canyon",
@@ -5337,7 +5337,7 @@
     "id": "trip-1797065482521-x234",
     "title": "奥斯汀 · F1 美洲赛道 (COTA)",
     "location": "美国 · 奥斯汀",
-    "date": "2026.12",
+    "date": "2026.10",
     "biome": "wonder",
     "customAsset": {
       "kind": "city-tower",
@@ -6380,7 +6380,7 @@
     "id": "trip-1797067777247-d44g",
     "title": "蒙特利尔 · 圣母圣殿与 Habitat 67",
     "location": "加拿大 · 蒙特利尔",
-    "date": "2026.12",
+    "date": "2026.11",
     "biome": "city",
     "customAsset": {
       "kind": "heritage-temple",
