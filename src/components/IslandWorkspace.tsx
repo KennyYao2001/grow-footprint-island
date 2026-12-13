@@ -82,6 +82,20 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     hasPublicTripsOnLoad ? "idle" : "done"
   );
   const [justUnlocked, setJustUnlocked] = useState(false);
+  const [upgradeBurstSeq, setUpgradeBurstSeq] = useState(0);
+  const [levelJumpDelta, setLevelJumpDelta] = useState<number | null>(null);
+  const [growthBanner, setGrowthBanner] = useState<{
+    step: number;
+    total: number;
+    date: string;
+    biomeIcon: string;
+    biomeLabel: string;
+    title: string;
+    location: string;
+    levelDelta: number;
+    upgrades: { icon: string; title: string; detail: string; major?: boolean }[];
+    showUpgrades: boolean;
+  } | null>(null);
   const [playbackTripIds, setPlaybackTripIds] = useState<string[] | null>(
     hasPublicTripsOnLoad ? [] : null
   );
@@ -182,6 +196,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       storyTourTimerRef.current = null;
     }
     setStoryTourIdx(null);
+    setGrowthBanner(null);
+    setLevelJumpDelta(null);
   };
 
   const showWhisper = (msg: string, durationMs = 4500) => {
@@ -406,8 +422,10 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     }
   };
 
-  // 4-Act Chronological Evolution Replay: Hero Onky builds each 3D model 1-by-1 in travel-date order,
-  // visibly evolving across 4 Island Eras and celebrating every Secret Recipe unlock!
+  // 4-Act Chronological Evolution Replay:
+  // Breathable 2-Beat EYEZMAZE theater cadence:
+  //   Beat 1 (0ms): Build 3D landmark with golden spotlight beacon + build banner
+  //   Beat 2 (+1350ms): Dedicated golden Upgrade Callout + 3D Onky celebration jump & confetti!
   const handleAutoPlay = (isFirstIntro = false) => {
     clearTimers();
     setActiveCombo(null);
@@ -432,84 +450,178 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setPlaybackTripIds([]);
     setSelectedBiome(null);
     setSelectedTripId(null);
-    showWhisper(
-      isFirstIntro
-        ? `🌱 开启「${island.year} 岛」足迹成长之旅（共 ${chronoTrips.length} 站）...`
-        : `🎬 正按时间线重播「${island.year} 岛」四幕演化历程（共 ${chronoTrips.length} 站）...`,
-      6000
-    );
+    setStoryText(null);
 
-    const ERA_FANFARE_MSG: Record<number, string> = {
-      2: "🏕️ 时代进化！迈入「旅人营地」— 迎来第 2 位伙伴、野花草坪与温暖路灯！",
-      3: "🚂 时代进化！迈入「环岛小镇」— 蒸汽小火车通车、迎来第一位宝宝！",
-      4: "👑 时代进化！达成「奇旅王国」— 一家四口齐聚，全岛进入庆典盛景！",
+    const ERA_UPGRADE_COPY: Record<number, { icon: string; title: string; detail: string }> = {
+      2: { icon: "🏕️", title: "时代进化 · 旅人营地", detail: "粉色伙伴登岛 · 野花草坪 + 温暖路灯" },
+      3: { icon: "🚂", title: "时代进化 · 环岛小镇", detail: "橘色小宝登岛 · 小镇迈入繁华" },
+      4: { icon: "👑", title: "时代进化 · 奇旅王国", detail: "天蓝小宝登岛 · 一家四口齐聚！" },
     };
 
+    const RAIL_UPGRADE_COPY: Record<string, { icon: string; title: string; detail: string }> = {
+      trolley: { icon: "🚙", title: "轨道通车", detail: "环岛小蓝车发车！" },
+      steam: { icon: "🚂", title: "火车升级", detail: "经典蒸汽小火车鸣笛上线！" },
+      express: { icon: "🚄", title: "终极进化", detail: "未来霓虹快车全速通车！" },
+    };
+
+    const BIOME_UPGRADE_COPY: Record<BiomeType, Partial<Record<2 | 3, string>>> = {
+      mountain: { 2: "高地小木屋 + 行李箱缆车", 3: "山顶观景台 MAX" },
+      heritage: { 2: "人文古韵升级", 3: "人文古迹 MAX" },
+      city: { 2: "都市烟火升级", 3: "升起晴空小蓝楼 MAX" },
+      forest: { 2: "长出蘑菇帐篷 + 翡翠池塘", 3: "解锁旋转黑胶树桩 MAX" },
+      coast: { 2: "滨水港湾升级", 3: "点亮海角红白灯塔 MAX" },
+      wonder: { 2: "奇观梦境升级", 3: "升起星象浑天仪 MAX" },
+    };
+
+    const collectStepUpgrades = (
+      prevState: ReturnType<typeof computeAnnualIslandState>,
+      nextState: ReturnType<typeof computeAnnualIslandState>
+    ) => {
+      const list: { icon: string; title: string; detail: string; major?: boolean }[] = [];
+
+      if (nextState.diversity.eraStage > prevState.diversity.eraStage) {
+        const era = ERA_UPGRADE_COPY[nextState.diversity.eraStage];
+        if (era) list.push({ ...era, major: true });
+      }
+      if (nextState.diversity.trainTier !== prevState.diversity.trainTier) {
+        const rail = RAIL_UPGRADE_COPY[nextState.diversity.trainTier];
+        if (rail) list.push({ ...rail, major: true });
+      }
+      if (nextState.diversity.hasWaterfallRainbow && !prevState.diversity.hasWaterfallRainbow) {
+        list.push({ icon: "🌈", title: "天空奇观", detail: "山谷升起七彩瀑布彩虹！", major: true });
+      }
+      if (nextState.diversity.hasPropellerPlane && !prevState.diversity.hasPropellerPlane) {
+        list.push({ icon: "🛩️", title: "环球巡航", detail: "复古螺旋桨飞机拉烟起飞！", major: true });
+      }
+      if (nextState.diversity.hasPaperPlanes && !prevState.diversity.hasPaperPlanes) {
+        list.push({ icon: "✈️", title: "人文浪漫", detail: "折纸飞机群环绕小岛！", major: true });
+      }
+      if (nextState.diversity.hasMiniUfo && !prevState.diversity.hasMiniUfo) {
+        list.push({ icon: "🛸", title: "终极彩蛋", detail: "经典迷你 UFO 降临天际！", major: true });
+      }
+      if (nextState.diversity.hasFestiveBunting && !prevState.diversity.hasFestiveBunting) {
+        list.push({ icon: "🎏", title: "庆典盛景", detail: "全岛挂起彩色庆典小旗！", major: true });
+      }
+
+      BIOME_ORDER.forEach((b) => {
+        const prevLv = prevState.biomes[b].level;
+        const nextLv = nextState.biomes[b].level;
+        if (nextLv > prevLv && (nextLv === 2 || nextLv === 3)) {
+          const bm = getBiomeDisplayMeta(b, nextState.archetype);
+          const desc = BIOME_UPGRADE_COPY[b][nextLv as 2 | 3];
+          if (desc) {
+            list.push({
+              icon: bm.icon,
+              title: `${bm.short} ${nextLv === 3 ? "MAX" : "LV.2"}`,
+              detail: desc,
+              major: nextLv === 3,
+            });
+          }
+        }
+      });
+
+      const newRecipe = nextState.diversity.recipes.find(
+        (r) => r.unlocked && !prevState.diversity.recipes.some((pr) => pr.id === r.id && pr.unlocked)
+      );
+      if (newRecipe && list.length < 3) {
+        list.push({
+          icon: newRecipe.icon,
+          title: `解锁配方 · ${newRecipe.name}`,
+          detail: newRecipe.rewardLabel,
+          major: true,
+        });
+      }
+
+      return list.slice(0, 3);
+    };
+
+    let cursorMs = 550;
+
     chronoTrips.forEach((trip, stepIdx) => {
-      const tid = window.setTimeout(() => {
-        const prevIds = chronoTrips.slice(0, stepIdx).map((t) => t.id);
-        const nextIds = chronoTrips.slice(0, stepIdx + 1).map((t) => t.id);
+      const prevIds = chronoTrips.slice(0, stepIdx).map((t) => t.id);
+      const nextIds = chronoTrips.slice(0, stepIdx + 1).map((t) => t.id);
+      const prevState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, prevIds);
+      const nextState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, nextIds);
+      const levelDelta = Math.max(0, nextState.totalLevel - prevState.totalLevel);
+      const upgrades = collectStepUpgrades(prevState, nextState);
+      const stepStartMs = cursorMs;
+      const stepDurationMs = upgrades.length >= 2 ? 4800 : upgrades.length === 1 ? 4150 : 2950;
+      cursorMs += stepDurationMs;
+
+      // BEAT 1: Build the landmark clearly with 3D spotlight beacon & crisp build banner
+      const buildTid = window.setTimeout(() => {
         setPlaybackTripIds(nextIds);
         setSelectedBiome(trip.biome);
         setSelectedTripId(trip.id);
-
         growSound.playPop();
+
         const bm = getBiomeDisplayMeta(trip.biome, island.archetype);
-        showWhisper(
-          `📅 ${trip.date} · 第 ${stepIdx + 1}/${chronoTrips.length} 站：建造「${trip.title}」(${bm.icon} ${trip.location})`,
-          3400
-        );
+        setGrowthBanner({
+          step: stepIdx + 1,
+          total: chronoTrips.length,
+          date: trip.date,
+          biomeIcon: bm.icon,
+          biomeLabel: bm.short,
+          title: trip.title,
+          location: trip.location,
+          levelDelta,
+          upgrades,
+          showUpgrades: false,
+        });
 
-        const levelTid = window.setTimeout(() => {
-          const prevState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, prevIds);
-          const nextState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, nextIds);
+        if (upgrades.length === 0 && levelDelta > 0) {
+          const gentleTid = window.setTimeout(() => {
+            growSound.playLevelUp();
+            setLevelJumpDelta(levelDelta);
+            const clr = window.setTimeout(() => setLevelJumpDelta(null), 1300);
+            timersRef.current.push(clr);
+          }, 720);
+          timersRef.current.push(gentleTid);
+        }
+      }, stepStartMs);
+      timersRef.current.push(buildTid);
 
-          const newlyUnlockedRecipe = nextState.diversity.recipes.find(
-            (r) =>
-              r.unlocked &&
-              !prevState.diversity.recipes.some((pr) => pr.id === r.id && pr.unlocked)
-          );
-          const eraUp = nextState.diversity.eraStage > prevState.diversity.eraStage;
-
-          if (eraUp && ERA_FANFARE_MSG[nextState.diversity.eraStage]) {
-            growSound.playMaxFanfare();
-            showWhisper(ERA_FANFARE_MSG[nextState.diversity.eraStage], 3800);
-          } else if (newlyUnlockedRecipe) {
-            growSound.playMaxFanfare();
-            showWhisper(
-              `🧩 隐藏配方解锁！「${newlyUnlockedRecipe.icon} ${newlyUnlockedRecipe.name}」— ${newlyUnlockedRecipe.rewardLabel}`,
-              3800
-            );
-          } else if (nextState.biomes[trip.biome].level === 3 && prevState.biomes[trip.biome].level < 3) {
+      // BEAT 2 (+1350ms): Dedicated golden Upgrade Callout + 3D Onky cheer jump & confetti!
+      if (upgrades.length > 0) {
+        const upgradeTid = window.setTimeout(() => {
+          setGrowthBanner((prev) => (prev ? { ...prev, showUpgrades: true } : prev));
+          setUpgradeBurstSeq((n) => n + 1);
+          if (levelDelta > 0) {
+            setLevelJumpDelta(levelDelta);
+            const clr = window.setTimeout(() => setLevelJumpDelta(null), 1700);
+            timersRef.current.push(clr);
+          }
+          if (upgrades.some((u) => u.major)) {
             growSound.playMaxFanfare();
           } else {
             growSound.playLevelUp();
           }
-        }, 420);
-        timersRef.current.push(levelTid);
-
-        if (stepIdx === chronoTrips.length - 1) {
-          const endTid = window.setTimeout(() => {
-            setPlaybackTripIds(null);
-            setIntroStage("done");
-            if (isFirstIntro) {
-              setJustUnlocked(true);
-              const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
-              timersRef.current.push(hlTid);
-            }
-            growSound.playMaxFanfare();
-            showWhisper(
-              isFirstIntro
-                ? `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」成长完成！点任意 3D 地标看原图，或点右上角 🎬 开启故事导览~`
-                : `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」演化完成！LV.${fullIsland.totalLevel}/${fullIsland.maxLevel}`,
-              6500
-            );
-          }, 1450);
-          timersRef.current.push(endTid);
-        }
-      }, 350 + stepIdx * 1750);
-      timersRef.current.push(tid);
+        }, stepStartMs + 1350);
+        timersRef.current.push(upgradeTid);
+      }
     });
+
+    // Finale: smoothly transition into Act 3 Full Exploration Mode
+    const endTid = window.setTimeout(() => {
+      setGrowthBanner(null);
+      setLevelJumpDelta(null);
+      setPlaybackTripIds(null);
+      setIntroStage("done");
+      setUpgradeBurstSeq((n) => n + 1);
+      if (isFirstIntro) {
+        setJustUnlocked(true);
+        const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
+        timersRef.current.push(hlTid);
+      }
+      growSound.playMaxFanfare();
+      showWhisper(
+        isFirstIntro
+          ? `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」成长完成！点任意 3D 地标看原图，或点右上角 🎬 开启故事导览~`
+          : `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」演化完成！LV.${fullIsland.totalLevel}/${fullIsland.maxLevel}`,
+        6500
+      );
+    }, cursorMs + 350);
+    timersRef.current.push(endTid);
   };
 
   // Act 1 -> Act 2: Single prominent CTA button unlocks browser Web Audio BGM & begins chronological growth playback!
@@ -838,6 +950,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           selectedBiome={selectedBiome}
           selectedTripId={selectedTripId}
           cameraFocusTripId={photoOpen ? selectedTripId : null}
+          upgradeBurstSeq={upgradeBurstSeq}
           activeCombo={activeCombo}
           activeEnding={activeEnding}
           skyOverride={skyOverride}
@@ -912,13 +1025,24 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform ${dnaOpen ? "rotate-180" : ""}`} />
               </button>
             ) : (
-              <div className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] shrink-0">
+              <div
+                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] shrink-0 transition-transform duration-200 ${
+                  levelJumpDelta
+                    ? "bg-[#ffe44d] scale-105"
+                    : "bg-[#fffef7]"
+                }`}
+              >
                 <span>{island.diversity.eraIcon}</span>
                 <span className="hidden sm:inline">{island.diversity.eraTitle}</span>
                 <span className="text-[#c5b6a0]">·</span>
                 <span className="font-mono font-extrabold text-[#d9531e]">
                   LV.{island.totalLevel}/{island.maxLevel}
                 </span>
+                {levelJumpDelta && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#9be632] border border-[#2b1f16] text-[10px] font-mono font-black text-[#2b1f16] animate-bounce">
+                    +{levelJumpDelta}
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -1564,9 +1688,55 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           </div>
         )}
 
-        {/* Top-Center Story Tour Control Pill OR Live Antigravity Co-Sculptor Pill OR Classic Whisper Pill (flow-stacked below header so it NEVER overlaps mobile Row 2!) */}
+        {/* Top-Center 2-Beat Growth Theater Card OR Story Tour Pill OR Live Draft OR Classic Whisper */}
         {!dnaOpen && (
-          storyTourIdx !== null && island.tripsOnIsland[storyTourIdx] ? (
+          growthBanner ? (
+            <div className="self-center pointer-events-none flex flex-col items-center gap-1.5 max-w-[calc(100vw-1.5rem)] sm:max-w-md">
+              {/* Beat 1: Crisp Non-Truncated Landmark Build Card */}
+              <div className="w-full px-3.5 py-2 rounded-2xl bg-[#fffef7]/95 border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_4px_0_#2b1f16] animate-in fade-in slide-in-from-top-1 duration-200">
+                <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-bold text-[#6d5947]">
+                  <span>
+                    第 {growthBanner.step}/{growthBanner.total} 站 · {growthBanner.date} · {growthBanner.biomeIcon}{" "}
+                    {growthBanner.biomeLabel}
+                  </span>
+                  {growthBanner.levelDelta > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#ffe44d] border border-[#2b1f16] text-[10px] font-mono font-extrabold text-[#2b1f16] shrink-0">
+                      +{growthBanner.levelDelta} LV
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-xs sm:text-sm font-extrabold leading-snug">
+                  🏗️ 建造「{growthBanner.title}」
+                  <span className="ml-1 text-[11px] font-semibold text-[#6d5947]">
+                    ({growthBanner.location})
+                  </span>
+                </div>
+              </div>
+
+              {/* Beat 2 (+1350ms): Dedicated EYEZMAZE Golden Upgrade Callout Strip! */}
+              {growthBanner.showUpgrades && growthBanner.upgrades.length > 0 && (
+                <div className="w-full px-3.5 py-2 rounded-2xl bg-[#ffe44d] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_4px_0_#2b1f16] space-y-1 animate-in fade-in zoom-in-95 duration-200">
+                  {growthBanner.upgrades.map((u, idx) => (
+                    <div
+                      key={`${u.title}-${idx}`}
+                      className="flex items-start gap-1.5 text-[11px] sm:text-xs leading-snug"
+                    >
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-lg bg-[#9be632] border border-[#2b1f16] text-[10px] font-black shrink-0">
+                        UP!
+                      </span>
+                      <div className="min-w-0">
+                        <span className="font-extrabold">
+                          {u.icon} {u.title}
+                        </span>
+                        <span className="mx-1 text-[#6d5947]">·</span>
+                        <span className="font-semibold text-[#3d2e22]">{u.detail}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : storyTourIdx !== null && island.tripsOnIsland[storyTourIdx] ? (
             <div className="self-center pointer-events-auto max-w-full">
               <div className="flex items-center gap-1.5 sm:gap-2 pl-3 pr-1.5 py-1 sm:py-1.5 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] text-[11px] sm:text-xs font-extrabold text-[#2b1f16] shadow-[0_3px_0_#2b1f16] max-w-full">
                 <span className="inline-block w-2 h-2 rounded-full bg-[#22c55e] animate-pulse shrink-0" />

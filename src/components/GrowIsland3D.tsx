@@ -93,6 +93,8 @@ interface GrowIsland3DProps {
   selectedBiome: BiomeType | null;
   selectedTripId?: string | null;
   cameraFocusTripId?: string | null;
+  /** Monotonic counter incremented on Beat 2 of growth playback to fire 3D upgrade celebration VFX! */
+  upgradeBurstSeq?: number;
   activeCombo: ComboId | null;
   activeEnding: SecretEndingId | null;
   skyOverride: SkyMode;
@@ -793,6 +795,7 @@ export default function GrowIsland3D({
   selectedBiome,
   selectedTripId,
   cameraFocusTripId,
+  upgradeBurstSeq = 0,
   activeCombo,
   activeEnding,
   skyOverride,
@@ -852,6 +855,10 @@ export default function GrowIsland3D({
   // Real Physics Engine Instances (Collision World + Ballistic Particles + Spring Dampers)
   const collisionWorldRef = useRef<SpatialCollisionWorld>(new SpatialCollisionWorld());
   const particleSysRef = useRef<ClayParticleSystem | null>(null);
+  const heartSysRef = useRef<FloatingHeartSystem | null>(null);
+  const hasMountedTripsRef = useRef(false);
+  const prevFamilyCountRef = useRef<number | null>(null);
+  const prevRailTierRef = useRef<TrainTier | null>(null);
   const physicsStateRef = useRef({
     slideU: 0,
     paraY: 3.6,
@@ -926,6 +933,14 @@ export default function GrowIsland3D({
     hoverSpotLight: THREE.PointLight | null;
     dropTargetRing: THREE.Mesh | null;
     clickRipple: { mesh: THREE.Mesh; age: number; maxAge: number; active: boolean } | null;
+    buildBeacon: {
+      group: THREE.Group;
+      ringMat: THREE.MeshBasicMaterial;
+      beamMat: THREE.MeshBasicMaterial;
+      age: number;
+      maxAge: number;
+      active: boolean;
+    } | null;
     heroOnky: OnkyRig | null;
     partnerOnky: OnkyRig | null;
     kidA: OnkyRig | null;
@@ -984,6 +999,7 @@ export default function GrowIsland3D({
     hoverSpotLight: null,
     dropTargetRing: null,
     clickRipple: null,
+    buildBeacon: null,
     heroOnky: null,
     partnerOnky: null,
     kidA: null,
@@ -1133,6 +1149,58 @@ export default function GrowIsland3D({
       dynamicRefs.current.flashLight.intensity = 4.5;
     }
   }, [selectedTripId, selectedBiome, island.archetype, island.slotAllocation]);
+
+  // Beat 2 Upgrade Celebration Burst: All visible Onkys cheer & jump with 3D hearts + golden confetti!
+  useEffect(() => {
+    if (upgradeBurstSeq === 0) return;
+    const { heroOnky, partnerOnky, kidA, kidB, buildBeacon, flashLight } = dynamicRefs.current;
+    const onkys = [heroOnky, partnerOnky, kidA, kidB];
+    onkys.forEach((o, i) => {
+      if (!o || !o.root.visible || o.isDragged) return;
+      o.happyTimer = Math.max(o.happyTimer, 2.3);
+      if (o.grounded) {
+        o.vy = 3.6 + (i % 2) * 0.7;
+        o.grounded = false;
+        o.squash.impulse(8.5, 1);
+      }
+      heartSysRef.current?.emit(new THREE.Vector3(o.pos.x, o.pos.y + 0.78, o.pos.z), i === 0 ? 4 : 3);
+    });
+
+    const placed = selectedTripId ? island.slotAllocation.byTripId[selectedTripId] : null;
+    const bx = placed ? placed.slot.x : 0;
+    const by = placed ? placed.slot.y : 0.65;
+    const bz = placed ? placed.slot.z : 0.3;
+
+    if (buildBeacon) {
+      buildBeacon.group.position.set(bx, by + 0.03, bz);
+      buildBeacon.group.visible = true;
+      buildBeacon.age = 0;
+      buildBeacon.maxAge = 2.1;
+      buildBeacon.active = true;
+    }
+    if (flashLight) {
+      flashLight.position.set(bx, by + 1.2, bz);
+      flashLight.intensity = 6.2;
+    }
+    if (particleSysRef.current) {
+      particleSysRef.current.emitBurst(new THREE.Vector3(bx, by + 0.45, bz), 14, 0xffe44d, {
+        speed: 2.2,
+        upSpeed: 3.4,
+        floorY: by,
+        bounce: 0.45,
+        scale: 0.95,
+        life: 1.05,
+      });
+      particleSysRef.current.emitBurst(new THREE.Vector3(bx, by + 0.55, bz), 10, 0x9be632, {
+        speed: 1.9,
+        upSpeed: 3.1,
+        floorY: by,
+        bounce: 0.4,
+        scale: 0.82,
+        life: 0.95,
+      });
+    }
+  }, [upgradeBurstSeq, selectedTripId, island.slotAllocation]);
 
   // 1. Initialize Three.js Scene & Load 20 CC0 GLB Models + 6 Route-A Clay Sprites
   useEffect(() => {
@@ -1441,6 +1509,46 @@ export default function GrowIsland3D({
       clickRippleState.active = true;
     };
 
+    // Golden 3D Build Spotlight Beacon (soft glowing ground ring + translucent rising light pillar!)
+    // Highlights newly constructed landmarks & upgrades so the viewer's eye snaps right to the action!
+    const buildBeaconGroup = new THREE.Group();
+    const beaconRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffe44d,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beaconRing = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.72, 32), beaconRingMat);
+    beaconRing.rotation.x = -Math.PI / 2;
+    beaconRing.position.y = 0.025;
+    const beaconBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3a1,
+      alphaMap: createSoftFadeTexture(),
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beaconBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.58, 2.3, 24, 1, true),
+      beaconBeamMat
+    );
+    beaconBeam.position.y = 1.15;
+    buildBeaconGroup.add(beaconRing, beaconBeam);
+    buildBeaconGroup.visible = false;
+    disableOutlineOnObject(buildBeaconGroup);
+    scene.add(buildBeaconGroup);
+    const buildBeaconState = {
+      group: buildBeaconGroup,
+      ringMat: beaconRingMat,
+      beamMat: beaconBeamMat,
+      age: 0,
+      maxAge: 2.3,
+      active: false,
+    };
+    dynamicRefs.current.buildBeacon = buildBeaconState;
+
     // Satellite Mini-Islet cleanly clear of expanded R=4.15 island!
     const isletGroup = new THREE.Group();
     isletGroup.position.set(5.95, -0.1, -1.15);
@@ -1462,6 +1570,7 @@ export default function GrowIsland3D({
     // 3D Sculpted Floating Heart Particle System for Onky click & drag interactions!
     const heartSys = new FloatingHeartSystem();
     scene.add(heartSys.group);
+    heartSysRef.current = heartSys;
 
     // Authentic EYEZMAZE Onky Family: 2 Adults (Yellow + Pink) + 2 Little Kids (Peach + Sky-Blue) at MAX!
     const [adult1Spot, adult2Spot, kid1Spot, kid2Spot] = SCENE_LAYOUT.onkyHomeSpots;
@@ -2297,6 +2406,20 @@ export default function GrowIsland3D({
           clickRippleState.mesh.visible = false;
         }
       }
+      if (buildBeaconState.active) {
+        buildBeaconState.age += dt;
+        const p = Math.min(1, buildBeaconState.age / buildBeaconState.maxAge);
+        const fadeIn = Math.min(1, p * 6.0);
+        const fadeOut = p > 0.45 ? Math.max(0, 1 - (p - 0.45) / 0.55) : 1;
+        const pulse = 1 + Math.sin(time * 8.5) * 0.1;
+        buildBeaconState.group.scale.set(pulse, 0.9 + fadeIn * 0.25, pulse);
+        buildBeaconState.ringMat.opacity = fadeIn * fadeOut * 0.82;
+        buildBeaconState.beamMat.opacity = fadeIn * fadeOut * 0.32;
+        if (p >= 1) {
+          buildBeaconState.active = false;
+          buildBeaconState.group.visible = false;
+        }
+      }
 
       // Step ballistic 3D clay particles & 3D floating love hearts!
       particleSys.update(dt);
@@ -2429,7 +2552,7 @@ export default function GrowIsland3D({
         const entry = springAnimRef.current[b];
         const grp = biomeGroups[b];
         if (!grp) return;
-        const s = Math.max(0.05, entry.spring.step(dt, 185, 13));
+        const s = Math.max(0.05, entry.spring.step(dt, 145, 9.5));
         const stretchY = s;
         const squashXZ = s < 1 ? s : 1 / Math.sqrt(Math.max(0.6, s));
         grp.scale.set(
@@ -2450,7 +2573,7 @@ export default function GrowIsland3D({
           const baseY = (child.userData.baseY as number) ?? 0.45;
           const spEntry = tripSpringsRef.current[tid];
           if (spEntry) {
-            const s = Math.max(0.05, spEntry.spring.step(dt, 195, 13));
+            const s = Math.max(0.05, spEntry.spring.step(dt, 145, 9.5));
             const stretchY = s;
             const squashXZ = s < 1 ? s : 1 / Math.sqrt(Math.max(0.6, s));
             child.scale.set(
@@ -2469,6 +2592,19 @@ export default function GrowIsland3D({
       const { trainLoco, trainCar, trainWheels, trainChimneyTip } = dynamicRefs.current;
       const curIsland = islandRef.current;
       const activeRailTier = trainTierOverrideRef.current ?? curIsland.diversity.trainTier;
+      const railOrder: Record<TrainTier, number> = { none: 0, trolley: 1, steam: 2, express: 3 };
+      if (prevRailTierRef.current !== null && railOrder[activeRailTier] > railOrder[prevRailTierRef.current]) {
+        physicsStateRef.current.trainBoostTimer = 2.4;
+        if (trainLoco) {
+          particleSys.emitBurst(
+            new THREE.Vector3(trainLoco.position.x, trainLoco.position.y + 0.45, trainLoco.position.z),
+            14,
+            activeRailTier === "express" ? 0x38bdf8 : 0xffe44d,
+            { speed: 2.1, upSpeed: 3.0, floorY: 0.45, bounce: 0.4, scale: 0.9, life: 0.95 }
+          );
+        }
+      }
+      prevRailTierRef.current = activeRailTier;
       if (physicsStateRef.current.trainBoostTimer > 0) {
         physicsStateRef.current.trainBoostTimer = Math.max(0, physicsStateRef.current.trainBoostTimer - dt);
       }
@@ -2903,6 +3039,31 @@ export default function GrowIsland3D({
         if (dynamicRefs.current.kidB) {
           dynamicRefs.current.kidB.root.visible = curIsland.familyCount >= 4;
         }
+        // Celebrate newly unlocked family members with a joyful arrival leap + 3D heart shower!
+        if (prevFamilyCountRef.current !== null && curIsland.familyCount > prevFamilyCountRef.current) {
+          const arrivals = [
+            dynamicRefs.current.partnerOnky,
+            dynamicRefs.current.kidA,
+            dynamicRefs.current.kidB,
+          ];
+          for (let fIdx = prevFamilyCountRef.current; fIdx < curIsland.familyCount; fIdx++) {
+            const newcomer = arrivals[fIdx - 1];
+            if (newcomer && !newcomer.isDragged) {
+              newcomer.vy = 5.4;
+              newcomer.grounded = false;
+              newcomer.happyTimer = 2.8;
+              newcomer.squash.impulse(9.2, 1);
+              heartSys.emit(new THREE.Vector3(newcomer.pos.x, newcomer.pos.y + 0.8, newcomer.pos.z), 8);
+              particleSys.emitBurst(
+                new THREE.Vector3(newcomer.pos.x, newcomer.pos.y + 0.2, newcomer.pos.z),
+                12,
+                0xffe44d,
+                { speed: 1.8, upSpeed: 2.8, floorY: newcomer.pos.y, bounce: 0.45, scale: 0.85, life: 0.9 }
+              );
+            }
+          }
+        }
+        prevFamilyCountRef.current = curIsland.familyCount;
         dynamicRefs.current.heartMesh.visible = hasPartner;
         if (hasPartner) {
           const midX = (dynamicRefs.current.heroOnky.pos.x + dynamicRefs.current.partnerOnky.pos.x) * 0.5;
@@ -3683,19 +3844,46 @@ export default function GrowIsland3D({
           const prev = tripSpringsRef.current[trip.id];
           if (!prev) {
             const sp = new SpringDamper(1);
-            sp.impulse(10.5, 0.16);
+            sp.impulse(11.8, 0.08);
             tripSpringsRef.current[trip.id] = { spring: sp, seenKey };
-            particleSysRef.current?.emitBurst(new THREE.Vector3(slot.x, slot.y + 0.12, slot.z), 8, 0xffffff, {
-              speed: 1.5,
-              upSpeed: 2.2,
-              floorY: slot.y,
-              bounce: 0.4,
-              scale: 0.78,
-              life: 0.68,
-            });
+            if (hasMountedTripsRef.current) {
+              particleSysRef.current?.emitBurst(new THREE.Vector3(slot.x, slot.y + 0.16, slot.z), 10, 0xffffff, {
+                speed: 1.7,
+                upSpeed: 2.6,
+                floorY: slot.y,
+                bounce: 0.42,
+                scale: 0.85,
+                life: 0.82,
+              });
+              particleSysRef.current?.emitBurst(new THREE.Vector3(slot.x, slot.y + 0.28, slot.z), 8, 0xffe44d, {
+                speed: 2.0,
+                upSpeed: 3.1,
+                floorY: slot.y,
+                bounce: 0.45,
+                scale: 0.88,
+                life: 0.92,
+              });
+              const beacon = dynamicRefs.current.buildBeacon;
+              if (beacon) {
+                beacon.group.position.set(slot.x, slot.y + 0.03, slot.z);
+                beacon.group.visible = true;
+                beacon.age = 0;
+                beacon.maxAge = 2.4;
+                beacon.active = true;
+              }
+              const ripple = dynamicRefs.current.clickRipple;
+              if (ripple) {
+                ripple.mesh.position.set(slot.x, slot.y + 0.03, slot.z);
+                ripple.mesh.scale.setScalar(0.55);
+                ripple.mesh.visible = true;
+                ripple.age = 0;
+                ripple.maxAge = 0.65;
+                ripple.active = true;
+              }
+            }
           } else if (prev.seenKey !== seenKey) {
             prev.seenKey = seenKey;
-            prev.spring.impulse(9.5, 0.22);
+            prev.spring.impulse(10.5, 0.16);
           }
         }
       });
@@ -3704,6 +3892,7 @@ export default function GrowIsland3D({
       Object.keys(tripSpringsRef.current).forEach((tid) => {
         if (!activeIds.has(tid)) delete tripSpringsRef.current[tid];
       });
+      hasMountedTripsRef.current = true;
     }
 
     // ---- 1. MOUNTAIN (Ambient Archetype Peak + Gondola + Summit Crown; Trips rendered individually above!) ----
