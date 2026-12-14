@@ -26,7 +26,7 @@ let cachedToonGradient: THREE.DataTexture | null = null;
 
 export function getEyezmazeToonGradient(): THREE.DataTexture {
   if (cachedToonGradient) return cachedToonGradient;
-  // Silky Ghibli × EYEZMAZE 64px warm-key / cool-shadow toon ramp (soft-stepped cel bands, zero muddy gray!)
+  // Authentic EYEZMAZE Flash 2-to-3 band crisp cel-shading ramp (sunny warm lit face + clean sky-warm cel shadow, ZERO muddy gray!)
   const width = 64;
   const data = new Uint8Array(width * 4);
   for (let i = 0; i < width; i++) {
@@ -35,31 +35,26 @@ export function getEyezmazeToonGradient(): THREE.DataTexture {
     let g: number;
     let b: number;
     if (t < 0.34) {
-      // Soft cool-sky tinted shadow band (with subtle bounce lift at darkest edge)
-      const k = t / 0.34;
-      r = 178 + k * 14;
-      g = 188 + k * 14;
-      b = 208 + k * 12;
-    } else if (t < 0.44) {
-      // Smooth velvet cel transition from shadow -> sunlit midtone
-      const k = (t - 0.34) / 0.1;
+      // Clean warm-lifted cel shadow band (never muddy olive or dirty gray!)
+      r = 198;
+      g = 206;
+      b = 216;
+    } else if (t < 0.40) {
+      const k = (t - 0.34) / 0.06;
       const s = k * k * (3 - 2 * k);
-      r = 192 + s * 46;
-      g = 202 + s * 36;
-      b = 220 + s * 14;
-    } else if (t < 0.78) {
-      // Clean warm-lit cel midtone
-      const k = (t - 0.44) / 0.34;
-      r = 238 + k * 12;
-      g = 238 + k * 11;
-      b = 234 + k * 8;
+      r = 198 + s * 48;
+      g = 206 + s * 40;
+      b = 216 + s * 24;
+    } else if (t < 0.82) {
+      // Crisp flat EYEZMAZE sunlit midtone
+      r = 248;
+      g = 247;
+      b = 242;
     } else {
-      // Sun-kissed creamy highlight rim
-      const k = (t - 0.78) / 0.22;
-      const s = k * k * (3 - 2 * k);
-      r = 250 + s * 5;
-      g = 249 + s * 5;
-      b = 242 + s * 6;
+      // Subtle bright top rim highlight
+      r = 255;
+      g = 254;
+      b = 249;
     }
     data[i * 4] = Math.round(Math.min(255, r));
     data[i * 4 + 1] = Math.round(Math.min(255, g));
@@ -67,7 +62,7 @@ export function getEyezmazeToonGradient(): THREE.DataTexture {
     data[i * 4 + 3] = 255;
   }
   const tex = new THREE.DataTexture(data, width, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
@@ -117,61 +112,45 @@ export function createContactShadowDisc(radiusX: number, radiusZ = radiusX, opac
   return mesh;
 }
 
-/** Hand-painted pastel wildflower meadow patch (matches bottom-right of EYEZMAZE GROW Island!) */
-let cachedMeadowPatchTex: THREE.CanvasTexture | null = null;
-function getMeadowPatchTexture(): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  if (cachedMeadowPatchTex) return cachedMeadowPatchTex;
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext("2d")!;
-  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 58);
-  g.addColorStop(0.0, "rgba(246, 252, 185, 0.85)");
-  g.addColorStop(0.65, "rgba(218, 242, 130, 0.55)");
-  g.addColorStop(1.0, "rgba(180, 224, 60, 0.0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  // Scatter cute tiny white/lemon storybook blossoms inside the sunlit patch
-  for (let i = 0; i < 42; i++) {
-    const a = i * 2.39996;
-    const r = Math.sqrt(i / 42) * 46;
-    const x = 64 + Math.cos(a) * r;
-    const y = 64 + Math.sin(a) * r;
-    ctx.fillStyle = i % 3 === 0 ? "#fffef5" : "#fef9c3";
-    ctx.beginPath();
-    ctx.arc(x, y, 2.2 + (i % 2) * 1.1, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  cachedMeadowPatchTex = new THREE.CanvasTexture(c);
-  cachedMeadowPatchTex.colorSpace = THREE.SRGBColorSpace;
-  return cachedMeadowPatchTex;
-}
+/**
+ * Builds a crisp cel-shaded 3D cluster of tiny cream-white & lemon-yellow storybook wildflowers
+ * (replaces blurry radial-alpha decals so flowers match original EYEZMAZE GROW Island!).
+ */
+function buildCrispWildflowerCluster(seed: number, scale = 1): THREE.Group {
+  const cluster = new THREE.Group();
+  const leafMat = new THREE.MeshToonMaterial({ color: 0x76c918, gradientMap: getEyezmazeToonGradient() });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xfffef2 });
+  whiteMat.userData = { outlineParameters: { visible: false } };
+  const lemonMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  lemonMat.userData = { outlineParameters: { visible: false } };
 
-/** Hand-painted EYEZMAZE warm chartreuse grass gradient texture (bright sunlit top -> richer olive rim) */
-function createPaintedGrassTexture(baseHex: number): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext("2d")!;
-  const base = new THREE.Color(baseHex);
-  const bright = base.clone().offsetHSL(0.01, 0.04, 0.06);
-  const dark = base.clone().offsetHSL(-0.015, 0.02, -0.09);
-  const g = ctx.createRadialGradient(128, 128, 18, 128, 128, 126);
-  g.addColorStop(0.0, `#${bright.getHexString()}`);
-  g.addColorStop(0.68, `#${base.getHexString()}`);
-  g.addColorStop(1.0, `#${dark.getHexString()}`);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 256, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const blossomGeo = new THREE.SphereGeometry(0.032, 8, 6);
+  const leafGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.014, 10);
+
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.39996 + seed;
+    const r = (0.08 + Math.sqrt(i / 7) * 0.30) * scale;
+    const fx = Math.cos(a) * r;
+    const fz = Math.sin(a) * r * 0.82;
+    if (i % 2 === 0) {
+      const pad = new THREE.Mesh(leafGeo, leafMat);
+      pad.position.set(fx, 0.007, fz);
+      pad.userData = { outlineParameters: { visible: false } };
+      cluster.add(pad);
+    }
+    const dot = new THREE.Mesh(blossomGeo, i % 3 === 0 ? lemonMat : whiteMat);
+    dot.scale.set(1.15, 0.55, 1.15);
+    dot.position.set(fx, 0.02, fz);
+    dot.userData = { outlineParameters: { visible: false } };
+    cluster.add(dot);
+  }
+  disableOutlineOnObject(cluster);
+  return cluster;
 }
 
 /**
  * Builds an ORGANIC hand-sculpted wavy cliff wall with alternating warm-tan / dark-umber rock panels
- * + bold black ink vertical cliff cracks + overhanging lush grass cap with dark-olive shadow lip!
+ * + bold black ink vertical/diagonal cliff cracks + puffy rounded 3D overhanging lush grass turf lip!
  */
 function buildOrganicEyezmazeTerrace(opts: {
   topR: number;
@@ -206,16 +185,21 @@ function buildOrganicEyezmazeTerrace(opts: {
   const organicRadius = (ang: number, r: number) =>
     radiusFn
       ? radiusFn(ang, r)
-      : r * (1 + wobble * (Math.sin(ang * 3 + seed) * 0.52 + Math.cos(ang * 5 - seed * 1.7) * 0.32 + Math.sin(ang * 7 + seed * 0.6) * 0.16));
+      : r *
+        (1 +
+          wobble *
+            (Math.sin(ang * 2 + seed * 0.8) * 0.34 +
+              Math.sin(ang * 3 + seed) * 0.42 +
+              Math.cos(ang * 5 - seed * 1.7) * 0.24));
 
-  // 1. Organic faceted cliff cylinder with alternating warm-tan / darker-umber vertical rock strata!
-  const cliffGeo = new THREE.CylinderGeometry(topR, botR, cliffH, segments, 1, false);
+  // 1. Recessed organic vertical-faceted cliff wall (heightSegments=1 so ONLY steep vertical geological rock creases appear — ZERO horizontal lathe bands!)
+  const cliffGeo = new THREE.CylinderGeometry(topR * 0.974, botR, cliffH, segments, 1, false);
   const nonIdxCliff = cliffGeo.toNonIndexed();
   const pos = nonIdxCliff.attributes.position;
   const colArr = new Float32Array(pos.count * 3);
   const baseCol = new THREE.Color(cliffHex);
-  const lightCol = baseCol.clone().offsetHSL(0.01, 0.02, 0.08);
-  const darkCol = baseCol.clone().offsetHSL(-0.01, 0.03, -0.09);
+  const lightCol = baseCol.clone().offsetHSL(0.01, 0.03, 0.06);
+  const darkCol = baseCol.clone().offsetHSL(-0.01, 0.03, -0.08);
 
   for (let i = 0; i < pos.count; i++) {
     const vx = pos.getX(i);
@@ -224,18 +208,19 @@ function buildOrganicEyezmazeTerrace(opts: {
     const r0 = Math.hypot(vx, vz);
     if (r0 > 0.01) {
       const ang = Math.atan2(vz, vx);
-      const nr = organicRadius(ang, r0);
+      // Subtle bottom-edge crag twist creates natural vertical/angled EYEZMAZE rock slabs without horizontal rings!
+      const botJog = vy < 0 ? 1 + 0.024 * Math.sin(ang * 7 + seed * 1.9) : 1.0;
+      const nr = organicRadius(ang, r0) * botJog;
       pos.setX(i, (vx / r0) * nr);
       pos.setZ(i, (vz / r0) * nr);
     }
-    // Continuous vertical ridge/slab color by azimuth sector (ZERO checkerboard!)
     const angForCol = Math.atan2(vz, vx);
     const sector = Math.floor((((angForCol + Math.PI) / (Math.PI * 2)) * segments + 0.5) % segments);
     const slabCol = sector % 3 === 0 ? lightCol : sector % 3 === 1 ? baseCol : darkCol;
-    const underShade = vy > cliffH * 0.18 ? 0.88 : 1.0;
-    colArr[i * 3] = slabCol.r * underShade;
-    colArr[i * 3 + 1] = slabCol.g * underShade;
-    colArr[i * 3 + 2] = slabCol.b * underShade;
+    const underLipShadow = vy > cliffH * 0.18 ? 0.84 : 1.0;
+    colArr[i * 3] = slabCol.r * underLipShadow;
+    colArr[i * 3 + 1] = slabCol.g * underLipShadow;
+    colArr[i * 3 + 2] = slabCol.b * underLipShadow;
   }
   nonIdxCliff.setAttribute("color", new THREE.BufferAttribute(colArr, 3));
   nonIdxCliff.computeVertexNormals();
@@ -249,11 +234,12 @@ function buildOrganicEyezmazeTerrace(opts: {
   cliffMesh.position.y = cliffH / 2;
   cliffMesh.castShadow = true;
   cliffMesh.receiveShadow = true;
-  addCliffCreaseLines(cliffMesh, 12);
+  addCliffCreaseLines(cliffMesh, segments >= 36 ? 7.5 : 13);
   g.add(cliffMesh);
 
-  // 2. Dark-olive overhanging grass shadow lip hugging right under the grass cap!
-  const lipGeo = new THREE.CylinderGeometry(topR * 1.032, topR * 1.01, grassH * 0.55, segments * 2, 1, false);
+  // 2. Plump dark-olive under-turf shadow collar right beneath the thick overhanging EYEZMAZE green grass lip!
+  const radialSegs = Math.max(40, segments * 2);
+  const lipGeo = new THREE.CylinderGeometry(topR * 1.086, topR * 0.978, grassH * 0.62, radialSegs, 1, false);
   const lipPos = lipGeo.attributes.position;
   for (let i = 0; i < lipPos.count; i++) {
     const vx = lipPos.getX(i);
@@ -261,22 +247,23 @@ function buildOrganicEyezmazeTerrace(opts: {
     const r0 = Math.hypot(vx, vz);
     if (r0 > 0.01) {
       const ang = Math.atan2(vz, vx);
-      const nr = organicRadius(ang, r0);
+      const scallop = 1 + 0.014 * Math.sin(ang * 11 + seed);
+      const nr = organicRadius(ang, r0) * scallop;
       lipPos.setX(i, (vx / r0) * nr);
       lipPos.setZ(i, (vz / r0) * nr);
     }
   }
   lipGeo.computeVertexNormals();
-  const lipColor = new THREE.Color(grassHex).offsetHSL(-0.02, 0.05, -0.17);
+  const lipColor = new THREE.Color(grassHex).offsetHSL(-0.02, 0.06, -0.18);
   const lipMesh = new THREE.Mesh(
     lipGeo,
     new THREE.MeshToonMaterial({ color: lipColor, gradientMap: getEyezmazeToonGradient() })
   );
-  lipMesh.position.y = cliffH + grassH * 0.22;
+  lipMesh.position.y = cliffH + grassH * 0.14;
   g.add(lipMesh);
 
-  // 3. Vibrant overhanging scalloped grass cap with hand-painted radial warmth!
-  const grassGeo = new THREE.CylinderGeometry(topR * 1.035, topR * 1.045, grassH * 0.65, segments * 2, 1, false);
+  // 3. Thick, pillowy, sunny overhanging EYEZMAZE turf blanket (`topR * 1.092` overhang, matching GROW Island Refs 1-3!)
+  const grassGeo = new THREE.CylinderGeometry(topR * 1.058, topR * 1.092, grassH * 0.86, radialSegs, 1, false);
   const gPos = grassGeo.attributes.position;
   for (let i = 0; i < gPos.count; i++) {
     const vx = gPos.getX(i);
@@ -284,23 +271,22 @@ function buildOrganicEyezmazeTerrace(opts: {
     const r0 = Math.hypot(vx, vz);
     if (r0 > 0.01) {
       const ang = Math.atan2(vz, vx);
-      const nr = organicRadius(ang, r0);
+      const scallop = 1 + 0.014 * Math.sin(ang * 11 + seed);
+      const nr = organicRadius(ang, r0) * scallop;
       gPos.setX(i, (vx / r0) * nr);
       gPos.setZ(i, (vz / r0) * nr);
     }
   }
   grassGeo.computeVertexNormals();
-  const grassTex = createPaintedGrassTexture(grassHex);
   const grassMesh = new THREE.Mesh(
     grassGeo,
     new THREE.MeshToonMaterial({
-      color: grassTex ? 0xffffff : grassHex,
-      map: grassTex ?? null,
+      color: grassHex,
       gradientMap: getEyezmazeToonGradient(),
     })
   );
   // Exact top surface at local y = cliffH + grassH so parent sets position.y = targetTopY - (cliffH + grassH)!
-  grassMesh.position.y = cliffH + grassH - (grassH * 0.65) / 2;
+  grassMesh.position.y = cliffH + grassH - (grassH * 0.86) / 2;
   grassMesh.receiveShadow = true;
   g.add(grassMesh);
 
@@ -319,12 +305,12 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
   const details = new THREE.Group();
   const bp = getIslandBlueprint(archetype);
 
-  // A. Ink-bordered pale-beige (or icy/sandy) ring path strictly flush on flat meadow grass (y = 0.456)
-  // along the exact exposed portal-to-portal railway arc (NEVER floats in mid-air or clips the highland wall!)
+  // A. Ink-bordered pale-beige (or icy/sandy) ring path strictly flush on flat meadow grass (y = 0.456),
+  // tucking neatly into BOTH cliff tunnel mouths + connected stepping-stone path up to the hillside stairs!
   const [eastPortalAng, westPortalAng] = bp.railway.portalAngles;
-  const exposedStart = eastPortalAng;
-  const exposedEnd = westPortalAng + Math.PI * 2;
-  const pathSteps = 56;
+  const exposedStart = eastPortalAng - 0.11;
+  const exposedEnd = westPortalAng + Math.PI * 2 + 0.11;
+  const pathSteps = 60;
   const innerPts: THREE.Vector3[] = [];
   const outerPts: THREE.Vector3[] = [];
   const roadVerts: number[] = [];
@@ -344,9 +330,6 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
   for (let i = 0; i < pathSteps; i++) {
     const a = getExposedPt(i);
     const b = getExposedPt(i + 1);
-    if (isInsideTrainTunnel(a.pt.x, a.pt.z, archetype) && isInsideTrainTunnel(b.pt.x, b.pt.z, archetype)) {
-      continue;
-    }
     const yGround = 0.456;
     const aIn = new THREE.Vector3(a.pt.x - a.nx * halfW, yGround, a.pt.z - a.nz * halfW);
     const aOut = new THREE.Vector3(a.pt.x + a.nx * halfW, yGround, a.pt.z + a.nz * halfW);
@@ -360,18 +343,19 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
     outerPts.push(new THREE.Vector3(aOut.x, yGround + 0.005, aOut.z));
   }
 
+  const roadColor =
+    archetype === "winter-glacier"
+      ? 0xcbe8f6
+      : archetype === "desert-oasis"
+      ? 0xd8a862
+      : archetype === "volcanic-hotspring"
+      ? 0x9e9589
+      : 0xebd9aa;
+
   if (roadVerts.length > 0) {
     const roadGeo = new THREE.BufferGeometry();
     roadGeo.setAttribute("position", new THREE.Float32BufferAttribute(roadVerts, 3));
     roadGeo.computeVertexNormals();
-    const roadColor =
-      archetype === "winter-glacier"
-        ? 0xcbe8f6
-        : archetype === "desert-oasis"
-        ? 0xd8a862
-        : archetype === "volcanic-hotspring"
-        ? 0x9e9589
-        : 0xe8d6a8;
     const roadMat = new THREE.MeshToonMaterial({
       color: roadColor,
       gradientMap: getEyezmazeToonGradient(),
@@ -379,15 +363,31 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
     });
     roadMat.userData = { outlineParameters: { visible: false } };
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    roadMesh.userData = { outlineParameters: { visible: false } };
     roadMesh.receiveShadow = true;
     details.add(roadMesh);
 
-    const inkRoadMat = new THREE.LineBasicMaterial({ color: 0x16100b });
+    const inkRoadMat = new THREE.LineBasicMaterial({ color: 0x1e150e });
     details.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(innerPts), inkRoadMat));
     details.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(outerPts), inkRoadMat));
+
+    // Close the ring path visually across the cliff base via cute rounded stepping-stones leading up to the hillside stairs!
+    const stepStoneMat = new THREE.MeshToonMaterial({ color: roadColor, gradientMap: getEyezmazeToonGradient() });
+    const hl = bp.highland;
+    const stairFootX = hl.cx - 0.52;
+    const stairFootZ = hl.cz + hl.rz * 0.87 + 0.36;
+    [
+      [stairFootX - 0.28, stairFootZ + 0.12, 0.16],
+      [stairFootX - 0.02, stairFootZ + 0.02, 0.19],
+    ].forEach(([sx, sz, sr]) => {
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(sr, sr * 1.06, 0.022, 12), stepStoneMat);
+      st.scale.set(1.22, 1, 0.84);
+      st.position.set(sx, 0.456, sz);
+      details.add(st);
+    });
   }
 
-  // B. Billowing Cartoon Foliage Canopy wrapping THIS island's highland ridge (adapted to biome palette!)
+  // B. Asymmetric Billowing Ghibli × EYEZMAZE Forest Canopy Clusters (3 distinct organic tree crowns, ZERO uniform sphere necklace!)
   const canopyBrightHex =
     archetype === "winter-glacier"
       ? 0xb8e6f8
@@ -395,7 +395,15 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
       ? 0x4ca64c
       : archetype === "canyon-terrace"
       ? 0x7ab032
-      : 0x139e36;
+      : 0x19a837;
+  const canopyMidHex =
+    archetype === "winter-glacier"
+      ? 0x96d5f0
+      : archetype === "desert-oasis"
+      ? 0x3b9142
+      : archetype === "canyon-terrace"
+      ? 0x679c29
+      : 0x128f2b;
   const canopyDeepHex =
     archetype === "winter-glacier"
       ? 0x7ac3e6
@@ -403,70 +411,76 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
       ? 0x2d7d3a
       : archetype === "canyon-terrace"
       ? 0x568722
-      : 0x0b7826;
+      : 0x0c7520;
   const canopyBright = new THREE.MeshToonMaterial({ color: canopyBrightHex, gradientMap: getEyezmazeToonGradient() });
+  const canopyMid = new THREE.MeshToonMaterial({ color: canopyMidHex, gradientMap: getEyezmazeToonGradient() });
   const canopyDeep = new THREE.MeshToonMaterial({ color: canopyDeepHex, gradientMap: getEyezmazeToonGradient() });
   const trunkMat = new THREE.MeshToonMaterial({ color: 0x8b4f24, gradientMap: getEyezmazeToonGradient() });
 
   const hl = bp.highland;
-  const canopyAngles = [-2.55, -2.15, -1.75, -1.15, -0.78, -0.45];
-  canopyAngles.forEach((a, idx) => {
-    const px = hl.cx + Math.cos(a) * (hl.rx * 0.86);
-    const pz = hl.cz + Math.sin(a) * (hl.rz * 0.86);
-    const r = 0.34 + (idx % 2) * 0.06;
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), idx % 2 === 0 ? canopyBright : canopyDeep);
-    puff.scale.set(1.22, 0.72, 1.08);
-    puff.position.set(px, hl.topY + 0.08, pz);
-    puff.castShadow = true;
-    puff.receiveShadow = true;
-    details.add(puff);
+  // Multi-tuft scalloped billowing EYEZMAZE emerald bush clusters along the outer back highland rim!
+  // (Replaces smooth bowling-ball ellipsoids with bumpy multi-lobe tufts, AND leaves clean open pockets
+  //  behind `mountain-2` (`ang ~ -1.85`) and around the right-shoulder `Tianchi` crater pond!)
+  const addScallopedBushGrove = (cx: number, cy: number, cz: number, baseR: number, seed: number) => {
+    const tufts: Array<[number, number, number, number, THREE.Material]> = [
+      [0, baseR * 0.42, 0, baseR * 0.68, canopyBright],
+      [-baseR * 0.56, baseR * 0.24, baseR * 0.14, baseR * 0.54, canopyMid],
+      [baseR * 0.54, baseR * 0.26, baseR * 0.10, baseR * 0.52, canopyMid],
+      [-baseR * 0.28, baseR * 0.54, -baseR * 0.18, baseR * 0.48, canopyBright],
+      [baseR * 0.26, baseR * 0.50, -baseR * 0.16, baseR * 0.46, canopyDeep],
+      [0.04 * Math.sin(seed), baseR * 0.20, baseR * 0.36, baseR * 0.42, canopyDeep],
+    ];
+    tufts.forEach(([ox, oy, oz, tr, mat]) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(tr, 14, 12), mat);
+      puff.scale.set(1.06, 0.92, 1.02);
+      puff.position.set(cx + ox, cy + oy, cz + oz);
+      puff.castShadow = true;
+      puff.receiveShadow = true;
+      details.add(puff);
+    });
+  };
+
+  [
+    // Far-left NW rim grove (frames left of World Cup Trophy, clear of mountain-2!)
+    [-2.58, 0.98, 0.42, -0.04, 1.1],
+    [-2.32, 1.01, 0.32, -0.06, 2.4],
+    // Center-north back rim grove directly behind peak (radMult=1.02 keeps mountain-2 100% un-clipped!)
+    [-1.34, 1.00, 0.48, -0.02, 3.7],
+    [-1.02, 0.99, 0.40, -0.04, 5.1],
+    //Far-right NE overhanging cliff bush (frames outer shoulder behind Tianchi, leaving front of Tianchi 100% unobstructed!)
+    [-0.18, 1.00, 0.40, -0.06, 6.5],
+    [0.06, 1.02, 0.30, -0.10, 7.9],
+  ].forEach(([a, radMult, bR, yOff, sd]) => {
+    const px = hl.cx + Math.cos(a) * (hl.rx * radMult);
+    const pz = hl.cz + Math.sin(a) * (hl.rz * radMult);
+    addScallopedBushGrove(px, hl.topY + yOff, pz, bR, sd);
   });
-  // Chunky cartoon tree trunk peeking down along the highland cliff edge (like the reference!)
-  const cliffTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 0.56, 8), trunkMat);
-  cliffTrunk.position.set(hl.cx + hl.rx * 0.72, 0.72, hl.cz - hl.rz * 0.12);
-  details.add(cliffTrunk);
-
-  // C. Iconic Terracotta-Rimmed Sky-Blue Alpine Crater Pond (matching GROW Island reference on classic!)
-  if (bp.mountain.craterPond) {
-    const cp = bp.mountain.craterPond;
-    const craterRim = new THREE.Mesh(
-      new THREE.TorusGeometry(cp.radius, 0.065, 8, 16),
-      new THREE.MeshToonMaterial({ color: 0xb57445, gradientMap: getEyezmazeToonGradient() })
+  // Two chunky cartoon tree trunks peeking under the overhanging foliage along the highland cliff!
+  [-0.18, -2.50].forEach((ta, ti) => {
+    const cliffTrunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.10 - ti * 0.015, 0.14 - ti * 0.02, 0.56, 10),
+      trunkMat
     );
-    craterRim.rotation.x = Math.PI / 2;
-    craterRim.position.set(cp.x, hl.topY + 0.03, cp.z);
-    const craterWater = new THREE.Mesh(
-      new THREE.CircleGeometry(cp.radius - 0.02, 16),
-      new THREE.MeshBasicMaterial({ color: 0x3bc8f5 })
+    cliffTrunk.position.set(
+      hl.cx + Math.cos(ta) * (hl.rx * 0.93),
+      hl.topY - 0.24,
+      hl.cz + Math.sin(ta) * (hl.rz * 0.93)
     );
-    craterWater.rotation.x = -Math.PI / 2;
-    craterWater.position.set(cp.x, hl.topY + 0.052, cp.z);
-    craterWater.material.userData = { outlineParameters: { visible: false } };
-    details.add(craterRim, craterWater);
-  }
+    cliffTrunk.castShadow = true;
+    details.add(cliffTrunk);
+  });
 
-  // D. Soft Pastel Cream-White Wildflower Meadow Patches (skip on snow/desert for logical authenticity!)
+  // C. Crisp Cel-Shaded Wildflower Clusters on Sunny Open Lawn (ZERO blurry airbrush smudges!)
   if (archetype !== "winter-glacier" && archetype !== "desert-oasis") {
-    const meadowTex = getMeadowPatchTexture();
-    if (meadowTex) {
-      const patchMat = new THREE.MeshBasicMaterial({
-        map: meadowTex,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-      });
-      patchMat.userData = { outlineParameters: { visible: false } };
-      [
-        [2.28, 0.456, 2.02, 1.15],
-        [-2.42, 0.456, 1.72, 0.95],
-        [bp.onkyHomeSpots[0].x + 0.36, 0.456, bp.onkyHomeSpots[0].z + 0.14, 0.92],
-      ].forEach(([mx, my, mz, ms]) => {
-        const p = new THREE.Mesh(new THREE.PlaneGeometry(ms, ms * 0.8), patchMat);
-        p.rotation.x = -Math.PI / 2;
-        p.position.set(mx, my, mz);
-        details.add(p);
-      });
-    }
+    [
+      [2.12, 0.452, 2.08, 0.95],
+      [-2.18, 0.452, 1.78, 0.88],
+      [bp.onkyHomeSpots[0].x - 0.58, 0.452, bp.onkyHomeSpots[0].z + 0.12, 0.82],
+    ].forEach(([mx, my, mz, ms], idx) => {
+      const cl = buildCrispWildflowerCluster(idx * 1.7 + 0.5, ms);
+      cl.position.set(mx, my, mz);
+      details.add(cl);
+    });
   }
 
   // E. Cute Chunky Ink-Outlined Wooden Rail Fence!
@@ -492,9 +506,12 @@ function buildEyezmazeSignatureDetails(archetype: IslandArchetype): THREE.Group 
   return details;
 }
 
-/** Disable OutlineEffect ink contour on non-solid FX / transparent / sky / ocean materials */
+/** Disable OutlineEffect ink contour on non-solid FX / transparent / sky / ocean objects & materials!
+ *  CRITICAL: Three.js OutlineEffect checks `object.userData.outlineParameters`, NOT just `material.userData`! */
 export function disableOutlineOnObject(root: THREE.Object3D) {
+  root.userData = { ...root.userData, outlineParameters: { visible: false } };
   root.traverse((obj) => {
+    obj.userData = { ...obj.userData, outlineParameters: { visible: false } };
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -515,17 +532,23 @@ export function applyEyezmazeToonStyle(
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
     if (!mesh.material) return;
+    if (mesh.userData?.outlineParameters?.visible === false) {
+      return;
+    }
 
     const convertMat = (m: THREE.Material): THREE.Material => {
       if (m.userData?.outlineParameters?.visible === false) {
+        mesh.userData = { ...mesh.userData, outlineParameters: { visible: false } };
         return m;
       }
-      // Keep transparent hitboxes, beams, glows, and ShaderMaterials cleanly un-outlined
+      // Keep MeshBasicMaterial (water/glow/cloud/FX), ShaderMaterials, and transparent hitboxes/beams 100% un-outlined!
       if (
+        m instanceof THREE.MeshBasicMaterial ||
         m instanceof THREE.ShaderMaterial ||
-        (m.transparent && m.opacity < 0.75)
+        (m.transparent && m.opacity < 0.85)
       ) {
         m.userData = { ...m.userData, outlineParameters: { visible: false } };
+        mesh.userData = { ...mesh.userData, outlineParameters: { visible: false } };
         return m;
       }
       if (m instanceof THREE.MeshToonMaterial) {
@@ -742,7 +765,7 @@ export function buildTrainTunnelPortals(archetype: IslandArchetype): THREE.Group
     style === "wood-mine"
       ? { stone: 0xa15a2c, trim: 0x7a3e18, cap: meta.grassColor, glow: 0x090d16 }
       : style === "crystal-sky"
-      ? { stone: 0x7dd3fc, trim: 0xe0f2fe, cap: meta.grassColor, glow: 0x0c4a6e }
+      ? { stone: 0xd4bea0, trim: 0xf8f3e6, cap: meta.grassColor, glow: 0x140f0b }
       : style === "coral"
       ? { stone: 0xe7c598, trim: 0xfef3c7, cap: meta.grassColor, glow: 0x1e293b }
       : style === "lava-tube"
@@ -763,67 +786,53 @@ export function buildTrainTunnelPortals(archetype: IslandArchetype): THREE.Group
 
   portalAngles.forEach((ang, idx) => {
     const pt = getRailwayPoint(ang, archetype);
-    const outDirAng = idx === 0 ? ang + 0.08 : ang - 0.08;
-    const outPt = getRailwayPoint(outDirAng, archetype);
-    const yaw = Math.atan2(outPt.x - pt.x, outPt.z - pt.z);
+    // Align portal orientation strictly to the exact local railway tangent pointing OUT of the tunnel!
+    const outPt = getRailwayPoint(idx === 0 ? ang + 0.03 : ang - 0.03, archetype);
+    const inPt = getRailwayPoint(idx === 0 ? ang - 0.03 : ang + 0.03, archetype);
+    const yaw = Math.atan2(outPt.x - inPt.x, outPt.z - inPt.z);
 
     const p = new THREE.Group();
 
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.36), stoneMat);
-    leftWall.position.set(-0.29, 0.22, -0.06);
+    // Wide-mouthed cliff-face tunnel portal (+15% opening so trains glide through with clear jamb margin), recessed
+    // cleanly BELOW the raised highland turf lip (crown at world y≈0.93 vs cliff lip ≈0.98 -> ZERO poke-through!)
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.30, 0.28), stoneMat);
+    leftWall.position.set(-0.31, 0.15, -0.10);
     leftWall.castShadow = true;
 
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.36), stoneMat);
-    rightWall.position.set(0.29, 0.22, -0.06);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.30, 0.28), stoneMat);
+    rightWall.position.set(0.31, 0.15, -0.10);
     rightWall.castShadow = true;
 
     if (style === "wood-mine") {
-      // Rustic Western Canyon Timber Cross-Beam Mine Portal!
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.22), trimMat);
-      beam.position.set(0, 0.48, 0.04);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.09, 0.18), trimMat);
+      beam.position.set(0, 0.34, -0.04);
       beam.castShadow = true;
       p.add(beam);
     } else {
       const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(0.29, 0.095, 12, 20, Math.PI),
+        new THREE.TorusGeometry(0.28, 0.055, 10, 18, Math.PI),
         trimMat
       );
-      arch.position.set(0, 0.26, 0.08);
+      arch.position.set(0, 0.15, -0.04);
       arch.castShadow = true;
 
-      const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.16), trimMat);
-      keystone.position.set(0, 0.56, 0.1);
+      const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.12), stoneMat);
+      keystone.position.set(0, 0.43, -0.03);
       keystone.castShadow = true;
       p.add(arch, keystone);
     }
 
-    // Glowing accent crystals for crystal-sky / ice-cave / lava-tube!
-    if (style === "ice-cave" || style === "crystal-sky" || style === "lava-tube") {
-      const crystalHex = style === "lava-tube" ? 0xf97316 : 0x38bdf8;
-      const cMat = new THREE.MeshBasicMaterial({ color: crystalHex });
-      [-0.32, 0.32].forEach((cx) => {
-        const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), cMat);
-        shard.scale.set(0.7, 1.4, 0.7);
-        shard.position.set(cx, 0.48, 0.12);
-        p.add(shard);
-      });
-    }
+    const cavityArch = new THREE.Mesh(new THREE.CircleGeometry(0.27, 16, 0, Math.PI), darkMat);
+    cavityArch.userData = { outlineParameters: { visible: false } };
+    cavityArch.position.set(0, 0.15, -0.05);
+    const cavityBase = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.18), darkMat);
+    cavityBase.userData = { outlineParameters: { visible: false } };
+    cavityBase.position.set(0, 0.09, -0.05);
+    const cavityBack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.26), darkMat);
+    cavityBack.userData = { outlineParameters: { visible: false } };
+    cavityBack.position.set(0, 0.21, -0.19);
 
-    const hillCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.36, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-      roofGrassMat
-    );
-    hillCap.scale.set(1.15, 0.55, 1.05);
-    hillCap.position.set(0, 0.48, -0.14);
-
-    const cavityArch = new THREE.Mesh(new THREE.CircleGeometry(0.26, 18, 0, Math.PI), darkMat);
-    cavityArch.position.set(0, 0.26, 0.04);
-    const cavityBase = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.28), darkMat);
-    cavityBase.position.set(0, 0.13, 0.04);
-    const cavityBack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.32), darkMat);
-    cavityBack.position.set(0, 0.26, -0.13);
-
-    p.add(leftWall, rightWall, hillCap, cavityArch, cavityBase, cavityBack);
+    p.add(leftWall, rightWall, cavityArch, cavityBase, cavityBack);
     p.position.set(pt.x, 0.45, pt.z);
     p.rotation.y = yaw;
     portals.add(p);
@@ -853,60 +862,160 @@ export function getDockPlacement(archetype: IslandArchetype): {
  */
 export function buildCustomDock3D(archetype: IslandArchetype): THREE.Group | null {
   const dp = getDockPlacement(archetype);
-  if (dp.kind === "harbor-pier") return null;
 
   const g = new THREE.Group();
-  const wood = new THREE.MeshToonMaterial({ color: 0xb97a45, gradientMap: getEyezmazeToonGradient() });
+  const wood = new THREE.MeshToonMaterial({ color: 0xc58348, gradientMap: getEyezmazeToonGradient() });
   const darkWood = new THREE.MeshToonMaterial({ color: 0x7a4822, gradientMap: getEyezmazeToonGradient() });
   const cream = new THREE.MeshToonMaterial({ color: 0xfff7e6, gradientMap: getEyezmazeToonGradient() });
+  const redMat = new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: getEyezmazeToonGradient() });
 
-  if (dp.kind === "sky-airship") {
-    // Cantilevered wooden sky-bridge extending into open sky!
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.92), wood);
-    deck.position.set(0, 0.14, 0.08);
-    const strutL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, 0.08), darkWood);
-    strutL.position.set(-0.26, -0.05, -0.18);
-    strutL.rotation.x = 0.52;
-    const strutR = strutL.clone();
-    strutR.position.x = 0.26;
-    g.add(deck, strutL, strutR);
+  if (dp.kind === "harbor-pier") {
+    // Authentic EYEZMAZE Sea-Level Planked Pier + Visible 4-Step Exterior Cliffside Wooden Staircase up to Grass Rim!
+    // (dp.y = -0.18 -> grass top y=0.45 is at local y=+0.63! Steps descend OUTSIDE the cliff face so ZERO steps get buried!)
+    const threshold = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.07, 0.20), wood);
+    threshold.position.set(0, 0.65, -0.26);
+    g.add(threshold);
 
-    // Side rails & brass mooring bollard
-    [-0.31, 0.31].forEach((rx) => {
-      for (let i = 0; i < 3; i++) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.26, 8), darkWood);
-        post.position.set(rx, 0.28, -0.24 + i * 0.34);
+    // 4 chunky exterior wooden steps + twin diagonal handrail stringers visibly connecting the green lawn to the sea pier!
+    for (let s = 0; s < 4; s++) {
+      const step = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.08, 0.17), wood);
+      step.position.set(0, 0.53 - s * 0.125, -0.12 + s * 0.14);
+      g.add(step);
+    }
+    [-0.27, 0.27].forEach((sx) => {
+      const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.06, 0.68), darkWood);
+      stringer.position.set(sx, 0.46, 0.06);
+      stringer.rotation.x = 0.68;
+      g.add(stringer);
+    });
+
+    // 5 individual wooden boardwalk planks at sea level (local y=0.14 -> world y=-0.04, NEVER stabbing mid-cliff!)
+    [-0.18, 0.18].forEach((bx) => {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.78), darkWood);
+      beam.position.set(bx, 0.09, 0.72);
+      g.add(beam);
+    });
+    for (let pIdx = 0; pIdx < 5; pIdx++) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.065, 0.13), wood);
+      plank.position.set(0, 0.14, 0.40 + pIdx * 0.155);
+      g.add(plank);
+    }
+
+    // 4 sturdy sea pilings plunging down into the water + white rope mooring caps
+    [-0.29, 0.29].forEach((px) => {
+      [0.42, 1.00].forEach((pz) => {
+        const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.48, 8), darkWood);
+        pile.position.set(px, 0.08, pz);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.04, 8), cream);
+        cap.position.set(px, 0.33, pz);
+        g.add(pile, cap);
+      });
+    });
+
+    // Cute red-and-white lifebuoy mounted on the front-right piling!
+    const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.032, 8, 14), redMat);
+    buoy.position.set(0.33, 0.24, 1.02);
+    buoy.rotation.y = Math.PI / 2;
+    g.add(buoy);
+  } else if (dp.kind === "sky-airship") {
+    // Cantilevered Sky-Airship Boardwalk Pier sitting ON TOP OF the y=0.45 grass rim (dp.y = 0.45 -> local y=0 is grass top!):
+    // - 6 distinct wooden planks at local y=+0.062 (world y=0.512, firmly rooted onto the green turf!)
+    // - 2 deep diagonal timber knee-braces tucked behind z=+0.34 and driven straight BACK into the solid brown rock cliff
+    // - Vertical Sky Mooring Mast + broadside-docked Striped Blimp with a CLEARLY SUSPENDED cream/honey passenger basket
+    //   + crisp catenary mooring rope attached directly to the suspended passenger basket bow!
+    const threshold = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.26), darkWood);
+    threshold.position.set(0, 0.03, -0.26);
+    g.add(threshold);
+
+    [-0.20, 0.20].forEach((bx) => {
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.07, 1.02), darkWood);
+      girder.position.set(bx, 0.005, 0.28);
+      g.add(girder);
+
+      // Diagonal timber knee-brace: outer top end tucked well behind outer mast (z=+0.34, y=-0.03), inner bottom end driven
+      // deep into the solid brown rock cliff (z=-0.58, y=-0.47) — ZERO outward sky overhang from ANY 360° orbit!
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1.02), darkWood);
+      brace.position.set(bx, -0.25, -0.12);
+      brace.rotation.x = -0.45;
+      g.add(brace);
+    });
+
+    for (let pIdx = 0; pIdx < 6; pIdx++) {
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.055, 0.135), wood);
+      plank.position.set(0, 0.062, -0.08 + pIdx * 0.16);
+      g.add(plank);
+    }
+
+    // Crisp side safety handrails strictly above the boardwalk planks (ZERO bottom posts hanging below deck!)
+    [-0.30, 0.30].forEach((rx) => {
+      [-0.06, 0.32, 0.70].forEach((rz) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.030, 0.18, 8), darkWood);
+        post.position.set(rx, 0.17, rz);
         g.add(post);
-      }
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.78), cream);
-      rail.position.set(rx, 0.36, 0.10);
+      });
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.84), cream);
+      rail.position.set(rx, 0.25, 0.32);
       g.add(rail);
     });
 
-    // Cute moored striped mini-airship bobbing right off the pier tip!
+    // Vertical brass-tipped Sky Mooring Mast Tower at the outer pier tip!
+    const mastMat = new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: getEyezmazeToonGradient() });
+    const mooringMast = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.052, 0.44, 10), darkWood);
+    mooringMast.position.set(0, 0.28, 0.72);
+    const mastCap = new THREE.Mesh(new THREE.SphereGeometry(0.064, 10, 8), mastMat);
+    mastCap.position.set(0, 0.52, 0.72);
+    g.add(mooringMast, mastCap);
+
+    // Cute striped mini-airship docked BROADSIDE cleanly outside & above the pier tip with an unmistakable suspended gondola basket!
     const blimp = new THREE.Group();
     const hull = new THREE.Mesh(
-      new THREE.SphereGeometry(0.36, 16, 12),
-      new THREE.MeshToonMaterial({ color: 0xff8fab, gradientMap: getEyezmazeToonGradient() })
+      new THREE.SphereGeometry(0.32, 18, 14),
+      new THREE.MeshToonMaterial({ color: 0xff7597, gradientMap: getEyezmazeToonGradient() })
     );
-    hull.scale.set(0.85, 0.82, 1.55);
-    const stripe = new THREE.Mesh(
-      new THREE.TorusGeometry(0.31, 0.045, 8, 16),
-      cream
-    );
-    stripe.scale.set(0.95, 0.92, 1);
-    const tailFin = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.04, 0.24),
-      new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() })
-    );
-    tailFin.position.set(0, 0, -0.46);
-    const gondola = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.26), darkWood);
-    gondola.position.set(0, -0.34, 0.02);
-    blimp.add(hull, stripe, tailFin, gondola);
-    blimp.position.set(0.05, 0.74, 0.92);
-    blimp.rotation.y = 0.25;
+    hull.scale.set(0.84, 0.80, 1.42);
+    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.038, 8, 18), cream);
+    stripe.scale.set(0.96, 0.94, 1);
+    const finMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() });
+    const tailFinH = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.036, 0.18), finMat);
+    tailFinH.position.set(0, 0, -0.38);
+    const tailFinV = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.32, 0.18), finMat);
+    tailFinV.position.set(0, 0.04, -0.38);
+
+    // Distinct warm cream-and-honey-wood passenger basket hung 0.16u below the hull on 4 visible rigging struts!
+    const gondolaHull = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.30), wood);
+    gondolaHull.position.set(0, -0.45, 0.02);
+    const gondolaCabin = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.08, 0.24), cream);
+    gondolaCabin.position.set(0, -0.36, 0.02);
+    [
+      [-0.08, -0.09],
+      [0.08, -0.09],
+      [-0.08, 0.12],
+      [0.08, 0.12],
+    ].forEach(([sx, sz]) => {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.18, 6), darkWood);
+      strut.position.set(sx, -0.29, sz);
+      strut.rotation.z = sx * 0.9;
+      blimp.add(strut);
+    });
+
+    blimp.add(hull, stripe, tailFinH, tailFinV, gondolaHull, gondolaCabin);
+    blimp.position.set(0.08, 1.18, 1.86);
+    blimp.rotation.y = -1.32;
     blimp.userData.bobOffset = 1.1;
     g.add(blimp);
+
+    // Crisp slack mooring rope from brass mast cap down & up cleanly to the bow of the SUSPENDED PASSENGER BASKET (zero hull contact!)
+    const cableCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, 0.52, 0.72),
+      new THREE.Vector3(0.04, 0.46, 1.22),
+      new THREE.Vector3(0.06, 0.75, 1.72)
+    );
+    const cableMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(cableCurve, 16, 0.013, 6, false),
+      new THREE.MeshBasicMaterial({ color: 0x5c3a1e })
+    );
+    disableOutlineOnObject(cableMesh);
+    g.add(cableMesh);
   } else if (dp.kind === "caravan-post") {
     // Warm Desert Caravan Landing Deck + Striped Awning + Cute Sand-Skiff!
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.86), wood);
@@ -1012,14 +1121,10 @@ export function createStylizedOceanMaterial(): THREE.ShaderMaterial {
       void main() {
         vec3 pos = position;
         vec2 p = pos.xz;
-        // Subtle crisp EYEZMAZE flat-graphic sea breathing (keeps shoreline crisp & clean!)
-        float wave = sin(p.x * 0.45 + uTime * 1.4) * cos(p.y * 0.45 - uTime * 1.1) * 0.025;
+        // Subtle crisp EYEZMAZE sea breathing + gentle Earth-horizon arc across 240x240 plane (projects to ~15% from top = Ref 3 cyan sky band!)
+        float wave = sin(p.x * 0.45 + uTime * 1.4) * cos(p.y * 0.45 - uTime * 1.1) * 0.018;
         float dist = length(p);
-        float curveDrop = 0.0;
-        if (dist > 20.0) {
-          float excess = dist - 20.0;
-          curveDrop = excess * excess * 0.0038;
-        }
+        float curveDrop = dist > 22.0 ? (dist - 22.0) * (dist - 22.0) * 0.0026 : 0.0;
         pos.y += wave - curveDrop;
         vec4 worldPosition = modelMatrix * vec4(pos, 1.0);
         vWorldPos = worldPosition.xyz;
@@ -1062,49 +1167,40 @@ export function createStylizedOceanMaterial(): THREE.ShaderMaterial {
         float shoreTint = 1.0 - smoothstep(4.2, 6.2, mainDist);
         col = mix(col, uShallowColor, shoreTint * 0.42);
 
-        // 2. Iconic EYEZMAZE GROW Island Bubbly White Shoreline Wave-Skirt Speckled with Crisp Blue Bubbles!
+        // 2. Iconic EYEZMAZE GROW Island Clean Graphic White Shoreline Wave-Skirt + Bold Cobalt Polka-Dot Bubbles!
         float ang = atan(p.y, p.x);
-        float swellPulse = sin(uTime * 1.55 - mainDist * 1.1) * 0.055;
-        float wavyEdge = sin(ang * 14.0 + uTime * 1.25) * 0.115
-                       + cos(ang * 9.0 - uTime * 0.95) * 0.085
-                       + sin(ang * 21.0 + uTime * 1.8) * 0.035;
+        float swellPulse = sin(uTime * 1.35 - mainDist * 0.9) * 0.04;
+        float wavyEdge = sin(ang * 12.0 + uTime * 0.95) * 0.095
+                       + cos(ang * 7.0 - uTime * 0.75) * 0.065;
         float dMain = mainDist - wavyEdge - swellPulse;
 
-        // Crisp dark-ink coastline rim right where brown cliff meets sea
-        float inkRim = (1.0 - smoothstep(4.18, 4.26, dMain)) * smoothstep(4.04, 4.10, dMain);
+        // Solid, crisp bright-white scalloped surf collar extending well inside the submerged brown cliff wall
+        // so the cliff meets the white polka-dot foam FLUSH 360° with ZERO dark navy gap or sliver!
+        float inkRim = (1.0 - smoothstep(3.82, 3.90, dMain)) * smoothstep(3.68, 3.76, dMain);
+        float whiteBand = smoothstep(3.80, 3.88, dMain) * (1.0 - smoothstep(4.86, 4.94, dMain));
 
-        // Wide puffy bright-white scalloped surf collar around the island (faithful to GROW Island reference!)
-        float whiteBand = smoothstep(4.18, 4.24, dMain) * (1.0 - smoothstep(4.78, 4.92, dMain));
+        // Clean scalloped outer white bubble pearls hugging the surf edge (ZERO shredded speckle noise!)
+        float outerPearlZone = smoothstep(4.74, 4.80, dMain) * (1.0 - smoothstep(4.98, 5.14, dMain));
+        vec2 rotP = vec2(p.x * cos(uTime * 0.025) - p.y * sin(uTime * 0.025),
+                         p.x * sin(uTime * 0.025) + p.y * cos(uTime * 0.025));
+        float outerPearls = bubbleDots(rotP, 2.75, 0.34) * outerPearlZone;
 
-        // Second rhythmic cute foam ripple pulsing gently outward from the main surf skirt!
-        float ripplePhase = fract(uTime * 0.24);
-        float rippleR = 4.65 + ripplePhase * 0.82;
-        float rippleAlpha = sin(ripplePhase * 3.14159);
-        float rippleWave = smoothstep(rippleR - 0.10, rippleR - 0.03, dMain)
-                         * (1.0 - smoothstep(rippleR + 0.03, rippleR + 0.12, dMain))
-                         * rippleAlpha * 0.85;
+        // Bold, crisp, well-spaced cobalt-blue circular polka-dot bubbles INSIDE the white shoreline band!
+        float innerDotZone = smoothstep(4.28, 4.35, dMain) * (1.0 - smoothstep(4.80, 4.88, dMain));
+        float bluePolkaA = bubbleDots(rotP + vec2(1.7, 2.3), 2.85, 0.30) * innerDotZone;
+        float bluePolkaB = bubbleDots(rotP + vec2(4.1, 0.9), 4.15, 0.19) * innerDotZone;
 
-        // Outer bubbly scalloped spray dots dancing right outside the white band
-        float outerZone = smoothstep(4.64, 4.74, dMain) * (1.0 - smoothstep(5.05, 5.45, dMain));
-        vec2 rotP = vec2(p.x * cos(uTime * 0.035) - p.y * sin(uTime * 0.035),
-                         p.x * sin(uTime * 0.035) + p.y * cos(uTime * 0.035));
-        float whiteBubbles = bubbleDots(rotP, 4.1, 0.31) * outerZone;
-
-        // Iconic blue speckled polka-dot bubbles INSIDE the white shoreline band (signature EYEZMAZE detail!)
-        float innerDotZone = smoothstep(4.34, 4.44, dMain) * (1.0 - smoothstep(4.82, 4.96, dMain));
-        float blueSpecklesA = bubbleDots(rotP + vec2(1.7, 2.3), 4.6, 0.27) * innerDotZone;
-        float blueSpecklesB = bubbleDots(rotP * 1.35 - vec2(2.1, 0.8), 5.8, 0.22) * innerDotZone;
-
-        // Matching bubbly white surf ring around the eastern palm mini-islet (ONLY when this island has the islet!)
+        // Matching clean polka-dot white surf ring around the eastern palm mini-islet
         float iAng = atan(p.y + 1.15, p.x - 5.95);
-        float iWave = sin(iAng * 8.0 + uTime * 1.2) * 0.055;
+        float iWave = sin(iAng * 8.0 + uTime * 1.1) * 0.045;
         float dIslet = isletDist - iWave;
-        float isletWhite = smoothstep(0.76, 0.81, dIslet) * (1.0 - smoothstep(1.02, 1.10, dIslet)) * uHasIslet;
-        float isletSpeckles = bubbleDots(rotP, 5.0, 0.26) * smoothstep(0.84, 0.90, dIslet) * (1.0 - smoothstep(1.02, 1.12, dIslet)) * uHasIslet;
+        float isletWhite = smoothstep(0.76, 0.81, dIslet) * (1.0 - smoothstep(1.04, 1.10, dIslet)) * uHasIslet;
+        float isletPolka = bubbleDots(rotP, 3.4, 0.27) * smoothstep(0.83, 0.88, dIslet) * (1.0 - smoothstep(1.02, 1.08, dIslet)) * uHasIslet;
 
-        float foamMask = clamp(whiteBand + whiteBubbles + rippleWave + isletWhite, 0.0, 1.0);
-        // Punch clean cobalt-blue polka dots into the white surf band!
-        foamMask = clamp(foamMask - (blueSpecklesA + blueSpecklesB * 0.7 + isletSpeckles) * 0.92, 0.0, 1.0);
+        float foamMask = clamp(whiteBand + outerPearls + isletWhite, 0.0, 1.0);
+        // Punch bold, high-contrast cobalt polka dots cleanly into the white surf skirt!
+        float polkaCut = clamp(bluePolkaA + bluePolkaB * 0.85 + isletPolka, 0.0, 1.0);
+        foamMask = clamp(foamMask - polkaCut * 0.98, 0.0, 1.0);
 
         col = mix(col, uFoamColor, foamMask);
         col = mix(col, vec3(0.11, 0.08, 0.06), inkRim * 0.88);
@@ -1131,9 +1227,9 @@ export function createStylizedOceanMaterial(): THREE.ShaderMaterial {
         float softSunGlow = pow(sunAlign, 10.0) * smoothstep(7.0, 26.0, mainDist);
         col = mix(col, uSunColor, softSunGlow * 0.22);
 
-        // Soft luminous horizon transition so sea & sky feel airy and expansive
-        float horizonRim = smoothstep(22.0, 42.0, mainDist);
-        col = mix(col, uSkyHorizonColor, horizonRim * 0.20);
+        // Keep royal-blue sea crisp right up to the Earth-horizon arc (ZERO circular cyan bullseye ring on water, matching Ref 3!)
+        float horizonRim = smoothstep(58.0, 95.0, mainDist);
+        col = mix(col, uMidColor, horizonRim * 0.15);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -1418,34 +1514,33 @@ export function buildClearSkyAndSun3D(): SkyEnvironmentRefs {
   auroraMesh.visible = false;
   group.add(auroraMesh);
 
-  // 4. Crisp Sculpted Fluffy White Summer Clouds floating clearly above the horizon!
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.52,
-    emissive: 0xeaf7ff,
-    emissiveIntensity: 0.38,
-  });
+  // 4. Crisp 2-Tone Flat-Cel Fluffy White Summer Clouds (ZERO grey Phong metaball shading, cleared from left/right UI columns!)
+  const cloudTopMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const cloudBaseMat = new THREE.MeshBasicMaterial({ color: 0xd9f1ff });
   const clouds: THREE.Group[] = [];
   const cloudConfigs: [number, number, number, number][] = [
-    [-16.5, 0.8, -38, 1.32],
-    [-6.2, 2.2, -43, 1.12],
-    [3.8, 0.6, -41, 0.92],
-    [22.5, 0.9, -36, 1.18],
-    [-26.0, 1.8, -32, 1.05],
+    [-11.2, -0.35, -42, 0.96],
+    [-4.6, 0.35, -45, 0.90],
+    [4.4, 0.10, -43, 0.86],
+    [11.6, -0.45, -41, 0.94],
   ];
   cloudConfigs.forEach(([cx, cy, cz, sc]) => {
     const cl = new THREE.Group();
+    const baseBelly = new THREE.Mesh(new THREE.SphereGeometry(1.18, 18, 12), cloudBaseMat);
+    baseBelly.scale.set(1.55, 0.34, 0.88);
+    baseBelly.position.set(0, -0.22, -0.05);
+    cl.add(baseBelly);
     const puffs: [number, number, number, number][] = [
-      [0, 0.2, 0, 1.15],
-      [-1.05, -0.05, 0.1, 0.85],
-      [1.05, -0.08, -0.05, 0.88],
-      [-0.45, 0.42, 0.22, 0.72],
-      [0.52, 0.35, -0.18, 0.74],
+      [0, 0.16, 0, 1.08],
+      [-0.95, -0.04, 0.06, 0.80],
+      [0.95, -0.06, -0.04, 0.82],
+      [-0.42, 0.38, 0.14, 0.68],
+      [0.48, 0.32, -0.12, 0.70],
     ];
     puffs.forEach(([px, py, pz, pr]) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(pr, 16, 12), cloudMat);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(pr, 18, 14), cloudTopMat);
       m.position.set(px, py, pz);
-      m.scale.set(1.15, 0.78, 0.92);
+      m.scale.set(1.15, 0.78, 0.90);
       cl.add(m);
     });
     cl.position.set(cx, cy, cz);
@@ -1529,6 +1624,45 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
   foamRing2.visible = hasWater;
   group.add(foamRing2);
 
+  // Helper to sculpt azimuth-colored hand-creased rocky floating underbelly cones (zero checkerboard!)
+  function makeFlaredRockUnderbelly(rTop: number, rBot: number, height: number, hex: number, seed: number): THREE.Mesh {
+    const segs = 16;
+    const geo = new THREE.CylinderGeometry(rTop, rBot, height, segs, 2, false);
+    const nonIdx = geo.toNonIndexed();
+    const pos = nonIdx.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const cMid = new THREE.Color(hex);
+    const cLight = cMid.clone().offsetHSL(0.01, 0.02, 0.07);
+    const cDark = cMid.clone().offsetHSL(-0.01, 0.03, -0.08);
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const r0 = Math.hypot(vx, vz);
+      const ang = Math.atan2(vz, vx);
+      if (r0 > 0.05) {
+        const wob = 1 + 0.055 * Math.sin(ang * 5 + seed) + 0.035 * Math.cos(ang * 7 - seed);
+        pos.setX(i, vx * wob);
+        pos.setZ(i, vz * wob);
+      }
+      const sector = Math.floor((((ang + Math.PI) / (Math.PI * 2)) * segs + 0.5) % segs);
+      const c = sector % 3 === 0 ? cLight : sector % 3 === 1 ? cMid : cDark;
+      const depthShade = vy < 0 ? 0.90 : 1.0;
+      cols[i * 3] = c.r * depthShade;
+      cols[i * 3 + 1] = c.g * depthShade;
+      cols[i * 3 + 2] = c.b * depthShade;
+    }
+    nonIdx.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+    nonIdx.computeVertexNormals();
+    const mesh = new THREE.Mesh(
+      nonIdx,
+      new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: getEyezmazeToonGradient() })
+    );
+    mesh.position.y = height / 2;
+    addCliffCreaseLines(mesh, 15);
+    return mesh;
+  }
+
   // Helper to mount any TerraceLobe at its EXACT mathematical topY!
   const mountLobe = (lobe: typeof bp.highland, segments = 16, wobble = 0.044, isStep = false) => {
     const t = buildOrganicEyezmazeTerrace({
@@ -1563,7 +1697,7 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     const crescentTerrace = buildOrganicEyezmazeTerrace({
       topR: 4.18,
       botR: 4.38,
-      cliffH: 0.52,
+      cliffH: 0.68,
       grassH: 0.18,
       segments: 28,
       wobble: 0.02,
@@ -1572,7 +1706,7 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
       grassHex: meta.grassColor,
       radiusFn: twinCrescentRadius,
     });
-    crescentTerrace.position.set(0, -0.25, 0);
+    crescentTerrace.position.set(0, -0.41, 0);
 
     // Conform the subtle shoreline foam rings cleanly to the exact crescent bay silhouette!
     [foamRing1, foamRing2].forEach((ring) => {
@@ -1603,69 +1737,240 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
 
     group.add(crescentTerrace, sandyCove, buildRailwayTrestleBridge());
   } else if (archetype === "floating-cloud") {
-    // ---- FLOATING-CLOUD: Pure Sky Island (ZERO Ocean!) — Inverted Tapered Sky-Rock + Waterfalls + Glowing Crystals ----
+    // ---- FLOATING-CLOUD: Asymmetric EYEZMAZE Sky-Island + Vertical-Faceted Laputa Rock Root + Unbroken Rim-Notch Waterfalls! ----
+    const skyIslandRadius = (ang: number, r: number) =>
+      r *
+      (1 +
+        0.028 * Math.cos(2 * ang - 0.55) +
+        0.024 * Math.sin(3 * ang + 1.15) +
+        0.015 * Math.cos(5 * ang - 0.85));
+
     const baseTerrace = buildOrganicEyezmazeTerrace({
-      topR: 4.14, botR: 3.76, cliffH: 0.56, grassH: 0.18, segments: 18, wobble: 0.04, seed: 7.4,
-      cliffHex: meta.cliffColor, grassHex: meta.grassColor,
+      topR: 4.18,
+      botR: 3.92,
+      cliffH: 0.54,
+      grassH: 0.24,
+      segments: 40,
+      wobble: 0.036,
+      seed: 7.4,
+      cliffHex: meta.cliffColor,
+      grassHex: meta.grassColor,
+      radiusFn: skyIslandRadius,
     });
-    baseTerrace.position.y = -0.29;
+    baseTerrace.position.y = -0.33;
     group.add(baseTerrace);
 
-    // Sculpted inverted rocky floating-island underbelly + dangling root vines!
-    const underSpire = new THREE.Mesh(new THREE.ConeGeometry(3.65, 2.35, 14), cliffDarkMat);
-    underSpire.rotation.x = Math.PI;
-    underSpire.position.y = -1.45;
-    addCliffCreaseLines(underSpire, 16);
-    group.add(underSpire);
+    // Unified Vertical-Ribbed EYEZMAZE / Laputa Geological Rock Underbelly:
+    // (1 height segment per rock tier + threshold=24° so ONLY crisp vertical rock-slab ridges are inked —
+    //  ZERO horizontal lathe rings, ZERO stretched diagonal wireframe triangles, ZERO crooked bottom button stub!)
+    const buildVerticalRockTier = (
+      rTop: number,
+      rBot: number,
+      hTier: number,
+      yCenter: number,
+      hex: number,
+      seed: number,
+      segs = 18
+    ) => {
+      const geo = new THREE.CylinderGeometry(rTop, rBot, hTier, segs, 1, false);
+      const nonIdx = geo.toNonIndexed();
+      const pos = nonIdx.attributes.position;
+      const cols = new Float32Array(pos.count * 3);
+      const cMid = new THREE.Color(hex);
+      const cLight = cMid.clone().offsetHSL(0.01, 0.02, 0.06);
+      const cDark = cMid.clone().offsetHSL(-0.01, 0.03, -0.08);
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const r0 = Math.hypot(vx, vz);
+        const ang = Math.atan2(vz, vx);
+        if (r0 > 0.04) {
+          // Gentle vertical ribs that ALWAYS stay tucked inside the cliff-base silhouette (ZERO protruding box corners!)
+          const rib = 1 + 0.040 * Math.sin(ang * 5 + seed) + 0.026 * Math.cos(ang * 7 - seed);
+          pos.setX(i, (vx / r0) * skyIslandRadius(ang, r0) * rib);
+          pos.setZ(i, (vz / r0) * skyIslandRadius(ang, r0) * rib);
+        }
+        const sector = Math.floor((((ang + Math.PI) / (Math.PI * 2)) * segs + 0.5) % segs);
+        const c = sector % 3 === 0 ? cLight : sector % 3 === 1 ? cMid : cDark;
+        const sh = vy < 0 ? 0.91 : 1.0;
+        cols[i * 3] = c.r * sh;
+        cols[i * 3 + 1] = c.g * sh;
+        cols[i * 3 + 2] = c.b * sh;
+      }
+      nonIdx.setAttribute("color", new THREE.BufferAttribute(cols, 3));
+      nonIdx.computeVertexNormals();
+      const m = new THREE.Mesh(
+        nonIdx,
+        new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: getEyezmazeToonGradient() })
+      );
+      m.position.y = yCenter;
+      m.castShadow = true;
+      addCliffCreaseLines(m, 22);
+      return m;
+    };
 
-    const underTip = new THREE.Mesh(new THREE.ConeGeometry(1.35, 1.25, 9), cliffMat);
-    underTip.rotation.x = Math.PI;
-    underTip.position.set(0.2, -2.95, 0.1);
-    group.add(underTip);
+    group.add(
+      buildVerticalRockTier(3.62, 2.34, 0.96, -0.78, meta.cliffColor, 4.2, 28),
+      buildVerticalRockTier(2.30, 1.04, 0.92, -1.68, cliffDarkHex, 7.8, 20),
+      buildVerticalRockTier(1.00, 0.34, 0.62, -2.42, cliffDarkHex, 2.9, 14)
+    );
 
-    // 2 Cascading Cartoon Sky-Waterfalls pouring straight off the floating island edge into cloud mist!
-    const wfMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 });
-    wfMat.userData = { outlineParameters: { visible: false } };
-    const mistMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-    mistMat.userData = { outlineParameters: { visible: false } };
-    [
-      { x: -3.96, z: 1.55, rotY: -1.18 },
-      { x: 1.65, z: 3.92, rotY: 0.38 },
-    ].forEach(({ x, z, rotY }) => {
+    // 2 Unbroken Rim-Straddling EYEZMAZE Sky-Waterfalls:
+    // Anchored at the EXACT outer overhanging turf rim radius `skyIslandRadius(ang, 4.18 * 1.092)` so the carved earthen
+    // spillway & elevated cyan water surface bridge 100% PAST the green grass edge (ZERO inland grass disconnection!)
+    const wfWaterMat = new THREE.MeshBasicMaterial({ color: 0x22c7f8, side: THREE.DoubleSide });
+    wfWaterMat.userData = { waterRole: "water", outlineParameters: { visible: false } };
+    const wfCrestMat = new THREE.MeshBasicMaterial({ color: 0x7beeff, side: THREE.DoubleSide });
+    wfCrestMat.userData = { waterRole: "crest", outlineParameters: { visible: false } };
+    const wfFoamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    wfFoamMat.userData = { waterRole: "foam", outlineParameters: { visible: false } };
+    const mistSunMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    mistSunMat.userData = { waterRole: "mistTop", outlineParameters: { visible: false } };
+    const mistShadeMat = new THREE.MeshBasicMaterial({ color: 0xd6f0ff });
+    mistShadeMat.userData = { waterRole: "mistBase", outlineParameters: { visible: false } };
+    const basinRockMat = new THREE.MeshToonMaterial({ color: cliffDarkHex, gradientMap: getEyezmazeToonGradient() });
+
+    [2.64, 1.28].forEach((wfAng) => {
+      // Exact outer overhanging green turf lip radius at this compass angle!
+      const outerGrassRimR = skyIslandRadius(wfAng, 4.18 * 1.092);
+      // Anchor spring basin 0.32u inside the true outer lip so local z=+0.32 is the exact outer edge!
+      const anchorR = outerGrassRimR - 0.32;
+      const x = Math.cos(wfAng) * anchorR;
+      const z = Math.sin(wfAng) * anchorR;
+      const rotY = Math.atan2(x, z);
       const wf = new THREE.Group();
-      const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.06, 10), wfMat);
-      lip.position.set(0, 0.02, -0.06);
-      const stream = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.35, 0.08), wfMat);
-      stream.position.set(0, -1.16, 0);
-      const streak = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.25, 0.10), mistMat);
-      streak.position.set(-0.08, -1.14, 0.02);
-      const mist1 = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), mistMat);
-      mist1.scale.set(1.3, 0.65, 1.1);
-      mist1.position.set(0, -2.35, 0.08);
-      wf.add(lip, stream, streak, mist1);
-      wf.position.set(x, 0.43, z);
+
+      // Open U-shaped earthen spillway notch & flanking rocks carving visibly across the green turf rim (z = -0.26..+0.42)
+      const channelBed = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.11, 0.72), basinRockMat);
+      channelBed.position.set(0, 0.015, 0.06);
+      const rockL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), basinRockMat);
+      rockL.scale.set(1.0, 0.68, 1.55);
+      rockL.position.set(-0.31, 0.065, 0.08);
+      const rockR = rockL.clone();
+      rockR.position.x = 0.31;
+      const backRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.30, 0.058, 8, 14, Math.PI),
+        basinRockMat
+      );
+      backRim.rotation.x = Math.PI / 2;
+      backRim.rotation.z = Math.PI;
+      backRim.position.set(0, 0.055, -0.14);
+      wf.add(channelBed, rockL, rockR, backRim);
+
+      // Continuous outline-free water group staying ABOVE y=0.45 (+0.072 local) all the way past z=+0.40 (past outer grass rim!)
+      const waterFlow = new THREE.Group();
+
+      const springPool = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.06, 16), wfWaterMat);
+      springPool.scale.set(0.96, 1, 1.38);
+      springPool.position.set(0, 0.052, -0.02);
+      waterFlow.add(springPool);
+
+      const curvePts = [
+        new THREE.Vector3(0, 0.078, -0.12),
+        new THREE.Vector3(0, 0.076, 0.22),
+        new THREE.Vector3(0, 0.052, 0.42),
+        new THREE.Vector3(0, -0.16, 0.54),
+        new THREE.Vector3(0, -0.72, 0.61),
+        new THREE.Vector3(0, -1.36, 0.64),
+      ];
+      const wfCurve = new THREE.CatmullRomCurve3(curvePts);
+      const ribbonSegs = 22;
+      const rVerts: number[] = [];
+      const cVerts: number[] = [];
+      const fVerts: number[] = [];
+      for (let s = 0; s < ribbonSegs; s++) {
+        const t0 = s / ribbonSegs;
+        const t1 = (s + 1) / ribbonSegs;
+        const p0 = wfCurve.getPoint(t0);
+        const p1 = wfCurve.getPoint(t1);
+        const n0 = wfCurve.getTangent(t0);
+        const n1 = wfCurve.getTangent(t1);
+        const ox0 = -n0.y * 0.014;
+        const oy0 = n0.z * 0.014;
+        const ox1 = -n1.y * 0.014;
+        const oy1 = n1.z * 0.014;
+
+        // Gentle organic waterfall pinch-and-fan silhouette (never a stiff parallel tape strip!)
+        const hw0 = 0.22 - Math.sin(t0 * Math.PI * 0.75) * 0.045 + Math.pow(t0, 1.6) * 0.075;
+        const hw1 = 0.22 - Math.sin(t1 * Math.PI * 0.75) * 0.045 + Math.pow(t1, 1.6) * 0.075;
+        rVerts.push(
+          -hw0, p0.y, p0.z, hw0, p0.y, p0.z, hw1, p1.y, p1.z,
+          -hw0, p0.y, p0.z, hw1, p1.y, p1.z, -hw1, p1.y, p1.z
+        );
+
+        if (t0 < 0.55) {
+          const cw0 = hw0 * 0.66;
+          const cw1 = hw1 * 0.66;
+          cVerts.push(
+            -cw0, p0.y + oy0, p0.z + ox0, cw0, p0.y + oy0, p0.z + ox0, cw1, p1.y + oy1, p1.z + ox1,
+            -cw0, p0.y + oy0, p0.z + ox0, cw1, p1.y + oy1, p1.z + ox1, -cw1, p1.y + oy1, p1.z + ox1
+          );
+        }
+
+        // Single soft undulating center-left white cel-foam shimmer (organic water flow, ZERO zebra barcode tape!)
+        const waveShift0 = Math.sin(t0 * 5.2) * 0.028 - 0.025;
+        const waveShift1 = Math.sin(t1 * 5.2) * 0.028 - 0.025;
+        const fw0 = 0.038 * (0.75 + t0 * 0.55);
+        const fw1 = 0.038 * (0.75 + t1 * 0.55);
+        fVerts.push(
+          waveShift0 - fw0, p0.y + oy0 * 1.4, p0.z + ox0 * 1.4,
+          waveShift0 + fw0, p0.y + oy0 * 1.4, p0.z + ox0 * 1.4,
+          waveShift1 + fw1, p1.y + oy1 * 1.4, p1.z + ox1 * 1.4,
+          waveShift0 - fw0, p0.y + oy0 * 1.4, p0.z + ox0 * 1.4,
+          waveShift1 + fw1, p1.y + oy1 * 1.4, p1.z + ox1 * 1.4,
+          waveShift1 - fw1, p1.y + oy1 * 1.4, p1.z + ox1 * 1.4
+        );
+      }
+
+      const ribGeo = new THREE.BufferGeometry();
+      ribGeo.setAttribute("position", new THREE.Float32BufferAttribute(rVerts, 3));
+      ribGeo.computeVertexNormals();
+      waterFlow.add(new THREE.Mesh(ribGeo, wfWaterMat));
+
+      const crestGeo = new THREE.BufferGeometry();
+      crestGeo.setAttribute("position", new THREE.Float32BufferAttribute(cVerts, 3));
+      crestGeo.computeVertexNormals();
+      waterFlow.add(new THREE.Mesh(crestGeo, wfCrestMat));
+
+      const foamGeo = new THREE.BufferGeometry();
+      foamGeo.setAttribute("position", new THREE.Float32BufferAttribute(fVerts, 3));
+      foamGeo.computeVertexNormals();
+      waterFlow.add(new THREE.Mesh(foamGeo, wfFoamMat));
+
+      // Plump scalloped 2-tone flat-cel cloud-foam plunge cluster!
+      const mistBelly = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), mistShadeMat);
+      mistBelly.scale.set(1.52, 0.44, 1.12);
+      mistBelly.position.set(0, -1.44, 0.64);
+      waterFlow.add(mistBelly);
+
+      [
+        [0, -1.32, 0.65, 0.26],
+        [-0.25, -1.36, 0.61, 0.21],
+        [0.25, -1.35, 0.63, 0.22],
+        [-0.12, -1.23, 0.72, 0.16],
+        [0.14, -1.25, 0.70, 0.15],
+      ].forEach(([mx, my, mz, mr]) => {
+        const mp = new THREE.Mesh(new THREE.SphereGeometry(mr, 14, 12), mistSunMat);
+        mp.scale.set(1.20, 0.80, 1.06);
+        mp.position.set(mx, my, mz);
+        waterFlow.add(mp);
+      });
+
+      disableOutlineOnObject(waterFlow);
+      wf.add(waterFlow);
+
+      wf.position.set(x, 0.45, z);
       wf.rotation.y = rotY;
       group.add(wf);
     });
-
-    // Glowing sky-blue levitation crystal clusters embedded around the rim
-    const crystalMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + 0.35;
-      if (Math.cos(a) > 0.85 && Math.abs(Math.sin(a)) < 0.35) continue; // Keep East sky-pier clear
-      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), crystalMat);
-      cr.scale.set(0.8, 1.4, 0.8);
-      cr.position.set(Math.cos(a) * 3.95, -0.22, Math.sin(a) * 3.95);
-      cr.rotation.z = Math.cos(a) * 0.3;
-      group.add(cr);
-    }
   } else if (archetype === "canyon-terrace") {
     // ---- CANYON-TERRACE: Red-Rock Stratified Sandstone Decagon Cliffs ----
     const baseTerrace = buildOrganicEyezmazeTerrace({
-      topR: 4.14, botR: 4.38, cliffH: 0.56, grassH: 0.18, segments: 12, wobble: 0.028, seed: 2.6,
+      topR: 4.14, botR: 4.38, cliffH: 0.72, grassH: 0.18, segments: 12, wobble: 0.028, seed: 2.6,
       cliffHex: meta.cliffColor, grassHex: meta.grassColor,
     });
-    baseTerrace.position.y = -0.29;
+    baseTerrace.position.y = -0.45;
     // Warm ochre geological strata band hugging the red cliff wall
     const strataBand = new THREE.Mesh(
       new THREE.CylinderGeometry(4.24, 4.30, 0.14, 12),
@@ -1682,26 +1987,26 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     (coralReef.material as THREE.Material).userData = { outlineParameters: { visible: false } };
     coralReef.position.y = -0.21;
     const sandCollar = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.36, 4.54, 0.24, 24),
+      new THREE.CylinderGeometry(4.36, 4.54, 0.34, 24),
       new THREE.MeshToonMaterial({ color: 0xfbe3a4, gradientMap: getEyezmazeToonGradient() })
     );
-    sandCollar.position.y = -0.08;
+    sandCollar.position.y = -0.14;
     const baseTerrace = buildOrganicEyezmazeTerrace({
-      topR: 4.14, botR: 4.34, cliffH: 0.52, grassH: 0.18, segments: 18, wobble: 0.042, seed: 6.1,
+      topR: 4.14, botR: 4.34, cliffH: 0.68, grassH: 0.18, segments: 18, wobble: 0.042, seed: 6.1,
       cliffHex: meta.cliffColor, grassHex: meta.grassColor,
     });
-    baseTerrace.position.y = -0.25;
+    baseTerrace.position.y = -0.41;
     group.add(coralReef, sandCollar, baseTerrace);
   } else if (archetype === "volcanic-hotspring") {
     // ---- VOLCANIC-HOTSPRING: Charcoal Basalt Hexagonal Columns + Steaming Onsen Pools ----
     const baseTerrace = buildOrganicEyezmazeTerrace({
-      topR: 4.14, botR: 4.38, cliffH: 0.56, grassH: 0.18, segments: 12, wobble: 0.028, seed: 8.2,
+      topR: 4.14, botR: 4.38, cliffH: 0.72, grassH: 0.18, segments: 12, wobble: 0.028, seed: 8.2,
       cliffHex: meta.cliffColor, grassHex: meta.grassColor,
     });
-    baseTerrace.position.y = -0.29;
+    baseTerrace.position.y = -0.45;
     group.add(baseTerrace);
 
-    const colGeo = new THREE.CylinderGeometry(0.21, 0.23, 0.54, 6);
+    const colGeo = new THREE.CylinderGeometry(0.21, 0.23, 0.62, 6);
     for (let i = 0; i < 18; i++) {
       const a = (i / 18) * Math.PI * 2;
       // Keep SE dock angle clear (~1.18 rad)
@@ -1709,21 +2014,21 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
       const hScale = 0.72 + (i % 3) * 0.22;
       const col = new THREE.Mesh(colGeo, i % 2 === 0 ? cliffDarkMat : cliffMat);
       col.scale.set(1, hScale, 1);
-      col.position.set(Math.cos(a) * 4.28, 0.02 + (hScale - 0.8) * 0.12, Math.sin(a) * 4.28);
+      col.position.set(Math.cos(a) * 4.28, -0.02 + (hScale - 0.8) * 0.12, Math.sin(a) * 4.28);
       col.castShadow = true;
       group.add(col);
     }
 
     const onsenWaterMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
-    onsenWaterMat.userData = { outlineParameters: { visible: false } };
+    onsenWaterMat.userData = { waterRole: "water", outlineParameters: { visible: false } };
     const steamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.52 });
     steamMat.userData = { outlineParameters: { visible: false } };
     [
       [3.88, 2.48],
       [-3.88, 2.48],
     ].forEach(([ox, oz]) => {
-      const shelf = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.68, 0.34, 12), cliffDarkMat);
-      shelf.position.set(ox, 0.02, oz);
+      const shelf = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.68, 0.44, 12), cliffDarkMat);
+      shelf.position.set(ox, -0.03, oz);
       const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 16), onsenWaterMat);
       pool.position.set(ox, 0.20, oz);
       const steam1 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), steamMat);
@@ -1735,24 +2040,24 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
   } else if (archetype === "winter-glacier") {
     // ---- WINTER-GLACIER (NEW!): Crisp Snow Plateau + Faceted Crystal-Cyan Ice Cliffs ----
     const baseTerrace = buildOrganicEyezmazeTerrace({
-      topR: 4.16, botR: 4.40, cliffH: 0.56, grassH: 0.18, segments: 14, wobble: 0.036, seed: 3.5,
+      topR: 4.16, botR: 4.40, cliffH: 0.72, grassH: 0.18, segments: 14, wobble: 0.036, seed: 3.5,
       cliffHex: meta.cliffColor, grassHex: meta.grassColor,
     });
-    baseTerrace.position.y = -0.29;
+    baseTerrace.position.y = -0.45;
     // Sparkling ice-shelf edge trim
     const iceShelf = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.42, 4.60, 0.14, 14),
+      new THREE.CylinderGeometry(4.42, 4.60, 0.22, 14),
       new THREE.MeshToonMaterial({ color: 0xbbe8ff, gradientMap: getEyezmazeToonGradient() })
     );
-    iceShelf.position.y = -0.14;
+    iceShelf.position.y = -0.18;
     group.add(baseTerrace, iceShelf);
   } else if (archetype === "desert-oasis") {
     // ---- DESERT-OASIS (NEW!): Sculpted Golden Sandstone Terrace + Emerald Oasis Ring ----
     const baseTerrace = buildOrganicEyezmazeTerrace({
-      topR: 4.16, botR: 4.44, cliffH: 0.56, grassH: 0.18, segments: 18, wobble: 0.034, seed: 9.1,
+      topR: 4.16, botR: 4.44, cliffH: 0.66, grassH: 0.18, segments: 18, wobble: 0.034, seed: 9.1,
       cliffHex: meta.cliffColor, grassHex: meta.grassColor,
     });
-    baseTerrace.position.y = -0.29;
+    baseTerrace.position.y = -0.39;
     // Warm sunlit emerald grass collar framing the central desert oasis pond!
     const oasisGrass = new THREE.Mesh(
       new THREE.CylinderGeometry(1.18, 1.24, 0.04, 24),
@@ -1763,12 +2068,26 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     (oasisGrass.material as THREE.Material).userData = { outlineParameters: { visible: false } };
     group.add(baseTerrace, oasisGrass);
   } else {
-    // ---- CLASSIC: Iconic EYEZMAZE Organic Undulating Terrace ----
+    // ---- CLASSIC: Iconic EYEZMAZE Asymmetric Multi-Lobe Undulating Terrace (deep submerged cliff base -> ZERO dark sea gap!) ----
+    const classicRadius = (ang: number, r: number) =>
+      r *
+      (1 +
+        0.028 * Math.cos(2 * ang + 0.45) +
+        0.022 * Math.sin(3 * ang - 0.85) +
+        0.014 * Math.cos(5 * ang + 1.2));
     const baseTerrace = buildOrganicEyezmazeTerrace({
-      topR: 4.16, botR: 4.38, cliffH: 0.54, grassH: 0.18, segments: 20, wobble: 0.036, seed: 0.8,
-      cliffHex: meta.cliffColor, grassHex: meta.grassColor,
+      topR: 4.18,
+      botR: 4.44,
+      cliffH: 0.70,
+      grassH: 0.24,
+      segments: 40,
+      wobble: 0.036,
+      seed: 0.8,
+      cliffHex: meta.cliffColor,
+      grassHex: meta.grassColor,
+      radiusFn: classicRadius,
     });
-    baseTerrace.position.y = -0.27;
+    baseTerrace.position.y = -0.49;
     group.add(baseTerrace);
   }
 
@@ -1822,40 +2141,55 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
       rail.position.set(0, 0.64, rz);
       archSpan.add(rail);
     });
-    archSpan.position.set(hl.cx - 0.02, 0, hl.cz + hl.rz * 0.78);
+    archSpan.position.set(hl.cx - 0.02, hl.topY - 0.96, hl.cz + hl.rz * 0.78);
     group.add(archSpan);
   } else if (bp.highlandStyle === "cloud-stepped") {
-    // FLOATING-CLOUD: Crisp White-Marble Octagonal Sky Temple Terrace + Big Glowing Sky-Crystals & Cloud Balconies!
-    const marbleMat = new THREE.MeshToonMaterial({ color: 0xf1f5f9, gradientMap: getEyezmazeToonGradient() });
-    const marbleTrimMat = new THREE.MeshToonMaterial({ color: 0xdbeafe, gradientMap: getEyezmazeToonGradient() });
-    const skyGrassMat = new THREE.MeshToonMaterial({ color: grassBrightHex, gradientMap: getEyezmazeToonGradient() });
-    const octBase = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.12, hl.cliffH, 8), marbleMat);
-    octBase.scale.set(hl.rx, 1, hl.rz);
-    octBase.position.set(hl.cx, 0.45 + hl.cliffH / 2 - 0.08, hl.cz);
-    addCliffCreaseLines(octBase, 14);
-    const octCornice = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.04, 0.09, 8), marbleTrimMat);
-    octCornice.scale.set(hl.rx, 1, hl.rz);
-    octCornice.position.set(hl.cx, hl.topY - 0.12, hl.cz);
-    const octGrass = new THREE.Mesh(new THREE.CylinderGeometry(1.01, 1.03, 0.10, 8), skyGrassMat);
-    octGrass.scale.set(hl.rx, 1, hl.rz);
-    octGrass.position.set(hl.cx, hl.topY - 0.05, hl.cz);
-    group.add(octBase, octCornice, octGrass);
+    // FLOATING-CLOUD 2ND TIER: Asymmetric Organic EYEZMAZE Faceted Brown Cliff + Overhanging Chartreuse Turf Lip
+    // + Sculpted Rounded Cream-Clay Hillside Stairs landing cleanly on DRY GRASS (left of central pond!)
+    const cloudHighlandRadius = (ang: number, r: number) =>
+      r * (1 + 0.042 * Math.cos(2 * ang - 0.4) + 0.028 * Math.sin(3 * ang + 1.3));
+    const cloudHighland = buildOrganicEyezmazeTerrace({
+      topR: 1.0,
+      botR: 1.08,
+      cliffH: hl.cliffH,
+      grassH: hl.grassH,
+      segments: 22,
+      wobble: 0.048,
+      seed: hl.seed,
+      cliffHex: cliffDarkHex,
+      grassHex: grassBrightHex,
+      scaleX: hl.rx,
+      scaleZ: hl.rz,
+      radiusFn: cloudHighlandRadius,
+    });
+    cloudHighland.position.set(hl.cx, hlBaseY, hl.cz);
+    group.add(cloudHighland);
 
-    // 4 Glowing sky-blue crystals & cloud balconies cleanly centered along the front south temple wall (100% clear of railway & portals!)
-    const cMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() });
-    const puffMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: getEyezmazeToonGradient() });
-    for (let i = 0; i < 4; i++) {
-      const a = 0.92 + (i / 3) * (Math.PI - 1.84);
-      const px = hl.cx + Math.cos(a) * (hl.rx * 0.94);
-      const pz = hl.cz + Math.sin(a) * (hl.rz * 0.94);
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), cMat);
-      crystal.scale.set(0.75, 1.5, 0.75);
-      crystal.position.set(px, 0.68, pz);
-      const cloud = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), puffMat);
-      cloud.scale.set(1.22, 0.50, 1.0);
-      cloud.position.set(px, 0.49, pz + 0.06);
-      group.add(crystal, cloud);
+    // Sculpted rounded clay stairs climbing the raised highland cliff with a compact run ending well NORTH of the railway!
+    const stairStone = new THREE.MeshToonMaterial({ color: 0xf4e6c6, gradientMap: getEyezmazeToonGradient() });
+    const stairTrim = new THREE.MeshToonMaterial({ color: 0xb97c46, gradientMap: getEyezmazeToonGradient() });
+    const stairs = new THREE.Group();
+    const nSteps = Math.max(4, Math.round((hl.topY - 0.45) / 0.11));
+    const riseH = (hl.topY - 0.45) / nSteps;
+    const stepPitch = 0.068;
+    for (let s = 0; s < nSteps; s++) {
+      const tread = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.23 - s * 0.005, 0.25 - s * 0.005, riseH * 0.98, 14),
+        stairStone
+      );
+      tread.scale.set(1.16, 1, 0.50);
+      tread.position.set(0, riseH * (s + 0.5), (nSteps - 1 - s) * stepPitch);
+      stairs.add(tread);
     }
+    [-0.28, 0.28].forEach((px) => {
+      const curbLen = nSteps * 0.095;
+      const curb = new THREE.Mesh(new THREE.CapsuleGeometry(0.046, curbLen, 6, 10), stairTrim);
+      curb.position.set(px, (hl.topY - 0.45) * 0.5, (nSteps - 1) * stepPitch * 0.5);
+      curb.rotation.x = Math.atan2((nSteps - 1) * stepPitch, hl.topY - 0.45);
+      stairs.add(curb);
+    });
+    stairs.position.set(hl.cx - 0.52, 0.45, hl.cz + hl.rz * 0.87);
+    group.add(stairs);
   } else if (bp.highlandStyle === "mesa-stepped") {
     // CANYON-TERRACE: TRUE SHARP-CORNERED 3-TIER RECTANGULAR GRAND CANYON RED-ROCK MESA! (Zero round cylinder!)
     const terraMat = new THREE.MeshToonMaterial({ color: 0xb8522e, gradientMap: getEyezmazeToonGradient() });
@@ -1865,12 +2199,13 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     const w = hl.rx * 1.82;
     const d = hl.rz * 1.62;
 
-    const step1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.22, d * 1.08), terraMat);
-    step1.position.set(hl.cx, 0.56, hl.cz);
-    const step2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.99, 0.18, d * 1.01), ochreMat);
-    step2.position.set(hl.cx, 0.74, hl.cz);
-    const step3 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 0.14, d * 0.95), orangeMat);
-    step3.position.set(hl.cx, 0.87, hl.cz);
+    const span = hl.topY - 0.45;
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, span * 0.45, d * 1.08), terraMat);
+    step1.position.set(hl.cx, 0.45 + span * 0.225, hl.cz);
+    const step2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.99, span * 0.33, d * 1.01), ochreMat);
+    step2.position.set(hl.cx, 0.45 + span * 0.615, hl.cz);
+    const step3 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, span * 0.22, d * 0.95), orangeMat);
+    step3.position.set(hl.cx, 0.45 + span * 0.89, hl.cz);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.07, d * 0.97), mesaTopMat);
     cap.position.set(hl.cx, hl.topY - 0.035, hl.cz);
     [step1, step2, step3].forEach((m) => addCliffCreaseLines(m, 20));
@@ -1880,11 +2215,11 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     const ladMat = new THREE.MeshToonMaterial({ color: 0x7c4418, gradientMap: getEyezmazeToonGradient() });
     const ladder = new THREE.Group();
     [-0.14, 0.14].forEach((lx) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.62, 0.045), ladMat);
-      rail.position.set(lx, 0.30, 0);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.045, hl.topY - 0.34, 0.045), ladMat);
+      rail.position.set(lx, (hl.topY - 0.34) / 2, 0);
       ladder.add(rail);
     });
-    for (let r = 0; r < 5; r++) {
+    for (let r = 0; r < 6; r++) {
       const rung = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.035), ladMat);
       rung.position.set(0, 0.09 + r * 0.11, 0);
       ladder.add(rung);
@@ -1905,15 +2240,16 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
 
     // Sparkling cascading turquoise waterfall pouring down the front cliff into a bright white foam plunge pool!
     const wfMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
-    wfMat.userData = { outlineParameters: { visible: false } };
+    wfMat.userData = { waterRole: "water", outlineParameters: { visible: false } };
     const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    foamMat.userData = { outlineParameters: { visible: false } };
+    foamMat.userData = { waterRole: "foam", outlineParameters: { visible: false } };
     const wfX = hl.cx - 0.18;
     const wfZ = hl.cz + hl.rz * 1.02;
-    const fall = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.12), wfMat);
-    fall.position.set(wfX, 0.72, wfZ);
-    const streak = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.14), foamMat);
-    streak.position.set(wfX - 0.08, 0.72, wfZ + 0.01);
+    const fallH = hl.topY - 0.45 - 0.06;
+    const fall = new THREE.Mesh(new THREE.BoxGeometry(0.46, fallH, 0.12), wfMat);
+    fall.position.set(wfX, 0.45 + fallH / 2, wfZ);
+    const streak = new THREE.Mesh(new THREE.BoxGeometry(0.14, fallH - 0.02, 0.14), foamMat);
+    streak.position.set(wfX - 0.08, 0.45 + fallH / 2, wfZ + 0.01);
     const plunge = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.06, 14), wfMat);
     plunge.position.set(wfX, 0.47, wfZ + 0.12);
     const splashL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), foamMat);
@@ -1930,7 +2266,7 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
         new THREE.MeshToonMaterial({ color: flowerHexes[i % flowerHexes.length], gradientMap: getEyezmazeToonGradient() })
       );
       bush.scale.set(1.2, 0.75, 1.0);
-      bush.position.set(hl.cx + Math.cos(a) * (hl.rx * 1.01), 0.92, hl.cz + Math.sin(a) * (hl.rz * 1.01));
+      bush.position.set(hl.cx + Math.cos(a) * (hl.rx * 1.01), hl.topY - 0.04, hl.cz + Math.sin(a) * (hl.rz * 1.01));
       group.add(bush);
     }
   } else if (bp.highlandStyle === "basalt-fort") {
@@ -1948,7 +2284,7 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
     }
     // 2 Terraced Steaming Emerald Onsen Pools nestled into the front basalt cliff wall!
     const poolMat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
-    poolMat.userData = { outlineParameters: { visible: false } };
+    poolMat.userData = { waterRole: "water", outlineParameters: { visible: false } };
     const stmMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
     stmMat.userData = { outlineParameters: { visible: false } };
     [
@@ -1991,7 +2327,7 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
       ic.rotation.x = Math.PI;
       ic.position.set(
         hl.cx + Math.cos(a) * (hl.rx * 1.04),
-        0.86 - len * 0.48,
+        hl.topY - 0.10 - len * 0.48,
         hl.cz + Math.sin(a) * (hl.rz * 1.04)
       );
       group.add(ic);
@@ -2006,10 +2342,11 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
 
     const w = hl.rx * 1.82;
     const d = hl.rz * 1.62;
-    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.26, d * 1.06), sandWallMat);
-    baseBox.position.set(hl.cx, 0.58, hl.cz);
-    const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, 0.26, d * 0.98), sandTrimMat);
-    upperBox.position.set(hl.cx, 0.80, hl.cz);
+    const dSpan = hl.topY - 0.45;
+    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, dSpan * 0.52, d * 1.06), sandWallMat);
+    baseBox.position.set(hl.cx, 0.45 + dSpan * 0.26, hl.cz);
+    const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.98, dSpan * 0.46, d * 0.98), sandTrimMat);
+    upperBox.position.set(hl.cx, 0.45 + dSpan * 0.75, hl.cz);
     const topCap = new THREE.Mesh(new THREE.BoxGeometry(w * 1.0, 0.06, d * 1.0), sandTopMat);
     topCap.position.set(hl.cx, hl.topY - 0.03, hl.cz);
     addCliffCreaseLines(baseBox, 20);
@@ -2032,27 +2369,52 @@ export function buildIslandTerrain3D(archetype: IslandArchetype): {
       group.add(merlon);
     }
   } else {
-    // CLASSIC ("crescent-c"): Authentic Wavy Organic C-Terrace + WIDE 5-Step Pale-Stone Hillside Staircase!
-    mountLobe(hl, 16, 0.072, false);
-    const stairStone = new THREE.MeshToonMaterial({ color: 0xe8ddc6, gradientMap: getEyezmazeToonGradient() });
+    // CLASSIC ("crescent-c"): Authentic Asymmetric Wavy C-Terrace + Sculpted Rounded Clay Hillside Staircase on Dry Grass!
+    const classicHighlandRadius = (ang: number, r: number) =>
+      r * (1 + 0.048 * Math.cos(2 * ang + 0.35) + 0.032 * Math.sin(3 * ang - 1.1));
+    const classicHighland = buildOrganicEyezmazeTerrace({
+      topR: 1.0,
+      botR: 1.09,
+      cliffH: hl.cliffH,
+      grassH: hl.grassH,
+      segments: 20,
+      wobble: 0.056,
+      seed: hl.seed,
+      cliffHex: cliffDarkHex,
+      grassHex: grassBrightHex,
+      scaleX: hl.rx,
+      scaleZ: hl.rz,
+      radiusFn: classicHighlandRadius,
+    });
+    classicHighland.position.set(hl.cx, hlBaseY, hl.cz);
+    group.add(classicHighland);
+
+    const stairStone = new THREE.MeshToonMaterial({ color: 0xf2e4c4, gradientMap: getEyezmazeToonGradient() });
     const stairCurb = new THREE.MeshToonMaterial({ color: 0xb57445, gradientMap: getEyezmazeToonGradient() });
     const stairs = new THREE.Group();
-    for (let s = 0; s < 5; s++) {
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.11, 0.18), stairStone);
-      tread.position.set(0, 0.06 + s * 0.10, (4 - s) * 0.10);
+    const nStepsC = Math.max(4, Math.round((hl.topY - 0.45) / 0.11));
+    const riseC = (hl.topY - 0.45) / nStepsC;
+    const stepPitchC = 0.070;
+    for (let s = 0; s < nStepsC; s++) {
+      const tread = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25 - s * 0.005, 0.27 - s * 0.005, riseC * 0.98, 14),
+        stairStone
+      );
+      tread.scale.set(1.18, 1, 0.52);
+      tread.position.set(0, riseC * (s + 0.5), (nStepsC - 1 - s) * stepPitchC);
       stairs.add(tread);
     }
-    [-0.36, 0.36].forEach((px) => {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.54), stairCurb);
-      curb.position.set(px, 0.22, 0.20);
-      curb.rotation.x = 0.52;
+    [-0.30, 0.30].forEach((px) => {
+      const curb = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, nStepsC * 0.098, 6, 10), stairCurb);
+      curb.position.set(px, (hl.topY - 0.45) * 0.5, (nStepsC - 1) * stepPitchC * 0.5);
+      curb.rotation.x = Math.atan2((nStepsC - 1) * stepPitchC, hl.topY - 0.45);
       stairs.add(curb);
     });
-    stairs.position.set(hl.cx - 0.16, 0.45, hl.cz + hl.rz * 0.94);
+    stairs.position.set(hl.cx - 0.52, 0.45, hl.cz + hl.rz * 0.87);
     group.add(stairs);
   }
 
-  bp.stepLedges.forEach((ledge) => mountLobe(ledge, 12, 0.048, true));
+  bp.stepLedges.forEach((ledge) => mountLobe(ledge, 18, 0.048, true));
 
   // Mount EYEZMAZE signature surface details (beige ring road, highland canopy, crater pond, wildflowers & fence!)
   group.add(buildEyezmazeSignatureDetails(archetype));
@@ -2133,12 +2495,95 @@ export function buildArchetypeMountain3D(
 
   const snowMat = new THREE.MeshToonMaterial({ color: 0xf8fbff, gradientMap: getEyezmazeToonGradient() });
 
+  // Shared helper: Authentic EYEZMAZE Refs 1-3 Broad, Low, Volcano-Fused Side-Crater Tianchi Basin!
+  // (Wide bowl `rBot=0.62, rTop=0.46, height=0.23` nestled straight into the volcano's right flank — NEVER a tall detached well/pillar!)
+  const buildFusedSideCraterTianchi = (sc = 1.0) => {
+    const tianchi = new THREE.Group();
+    const tcWall = makeFlaredCone(0.62 * sc, 0.46 * sc, 0.23 * sc, 0xb67442, 2.4, 1.06);
+    const tcRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.43 * sc, 0.052 * sc, 10, 24),
+      new THREE.MeshToonMaterial({ color: 0xc58552, gradientMap: getEyezmazeToonGradient() })
+    );
+    tcRim.rotation.x = Math.PI / 2;
+    tcRim.position.y = 0.23 * sc;
+
+    const waterMat = new THREE.MeshBasicMaterial({ color: 0x26cdf8, side: THREE.DoubleSide });
+    waterMat.userData = { waterRole: "water", outlineParameters: { visible: false } };
+    const foamDotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    foamDotMat.userData = { waterRole: "foam", outlineParameters: { visible: false } };
+
+    const tcWater = new THREE.Mesh(new THREE.CircleGeometry(0.39 * sc, 24), waterMat);
+    tcWater.rotation.x = -Math.PI / 2;
+    tcWater.position.y = 0.244 * sc;
+    disableOutlineOnObject(tcWater);
+
+    // Gentle sloped cyan stream ribbon spilling from the low front rim notch into a broad pebble-rimmed meadow brook pool!
+    const streamPts = [
+      new THREE.Vector3(0.14 * sc, 0.242 * sc, 0.36 * sc),
+      new THREE.Vector3(0.18 * sc, 0.13 * sc, 0.52 * sc),
+      new THREE.Vector3(0.22 * sc, 0.025 * sc, 0.70 * sc),
+    ];
+    const streamCurve = new THREE.CatmullRomCurve3(streamPts);
+    const sVerts: number[] = [];
+    const sSegs = 10;
+    for (let i = 0; i < sSegs; i++) {
+      const p0 = streamCurve.getPoint(i / sSegs);
+      const p1 = streamCurve.getPoint((i + 1) / sSegs);
+      const hw0 = (0.075 + (i / sSegs) * 0.03) * sc;
+      const hw1 = (0.075 + ((i + 1) / sSegs) * 0.03) * sc;
+      sVerts.push(
+        p0.x - hw0, p0.y, p0.z, p0.x + hw0, p0.y, p0.z, p1.x + hw1, p1.y, p1.z,
+        p0.x - hw0, p0.y, p0.z, p1.x + hw1, p1.y, p1.z, p1.x - hw1, p1.y, p1.z
+      );
+    }
+    const streamGeo = new THREE.BufferGeometry();
+    streamGeo.setAttribute("position", new THREE.Float32BufferAttribute(sVerts, 3));
+    streamGeo.computeVertexNormals();
+    const streamMesh = new THREE.Mesh(streamGeo, waterMat);
+    disableOutlineOnObject(streamMesh);
+
+    const tcCatch = new THREE.Mesh(new THREE.CylinderGeometry(0.17 * sc, 0.17 * sc, 0.026, 18), waterMat);
+    tcCatch.position.set(0.23 * sc, 0.016, 0.74 * sc);
+    tcCatch.scale.set(1.25, 1, 0.88);
+    disableOutlineOnObject(tcCatch);
+
+    const tcCatchRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18 * sc, 0.030 * sc, 8, 18),
+      new THREE.MeshToonMaterial({ color: 0xa7683a, gradientMap: getEyezmazeToonGradient() })
+    );
+    tcCatchRim.rotation.x = Math.PI / 2;
+    tcCatchRim.scale.set(1.25, 0.88, 1);
+    tcCatchRim.position.set(0.23 * sc, 0.026, 0.74 * sc);
+
+    const splash = new THREE.Mesh(new THREE.SphereGeometry(0.044 * sc, 10, 8), foamDotMat);
+    splash.scale.set(1.35, 0.55, 1.15);
+    splash.position.set(0.21 * sc, 0.04, 0.66 * sc);
+    disableOutlineOnObject(splash);
+
+    // Scalloped emerald bush tufts framing the outer right shoulder of the Tianchi crater (Refs 1 & 3!)
+    const bushBright = new THREE.MeshToonMaterial({ color: 0x19a837, gradientMap: getEyezmazeToonGradient() });
+    const bushDeep = new THREE.MeshToonMaterial({ color: 0x108829, gradientMap: getEyezmazeToonGradient() });
+    [
+      [0.52 * sc, 0.12 * sc, -0.10 * sc, 0.20 * sc, bushBright],
+      [0.44 * sc, 0.10 * sc, -0.32 * sc, 0.18 * sc, bushDeep],
+      [0.50 * sc, 0.09 * sc, 0.12 * sc, 0.16 * sc, bushDeep],
+    ].forEach(([bx, by, bz, br, bMat]) => {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(br as number, 12, 10), bMat as THREE.Material);
+      puff.scale.set(1.12, 0.86, 1.04);
+      puff.position.set(bx as number, by as number, bz as number);
+      tianchi.add(puff);
+    });
+
+    tianchi.add(tcWall, tcRim, tcWater, streamMesh, tcCatch, tcCatchRim, splash);
+    return tianchi;
+  };
+
   if (shape === "volcano-crater") {
-    // 1. CLASSIC GROW ISLAND: Flat-top Volcano Cone + Sunken Crater Rim (matches uploaded reference!)
-    const cone = makeFlaredCone(baseR, baseR * 0.34, h, 0xb26d3c, 0.7, 1.38);
+    // 1. CLASSIC GROW ISLAND: Broad Fluted Volcano Cone + Sunken Summit Crater + Broad Fused Side-Crater Tianchi (`东北火山天池`, Refs 1-3!)
+    const cone = makeFlaredCone(baseR * 1.12, baseR * 0.34, h, 0xb5723f, 0.7, 1.34);
     const craterRim = new THREE.Mesh(
-      new THREE.TorusGeometry(baseR * 0.31, 0.07, 8, 16),
-      new THREE.MeshToonMaterial({ color: 0x9b5a2e, gradientMap: getEyezmazeToonGradient() })
+      new THREE.TorusGeometry(baseR * 0.31, 0.072, 10, 18),
+      new THREE.MeshToonMaterial({ color: 0x9c5b2f, gradientMap: getEyezmazeToonGradient() })
     );
     craterRim.rotation.x = Math.PI / 2;
     craterRim.position.y = h - 0.02;
@@ -2148,8 +2593,12 @@ export function buildArchetypeMountain3D(
     );
     craterHole.rotation.x = -Math.PI / 2;
     craterHole.position.y = h + 0.008;
-    craterHole.material.userData = { outlineParameters: { visible: false } };
-    g.add(cone, craterRim, craterHole);
+    craterHole.userData = { outlineParameters: { visible: false } };
+
+    const tianchi = buildFusedSideCraterTianchi(1.0);
+    tianchi.position.set(baseR * 0.82, 0.0, 0.24);
+
+    g.add(cone, craterRim, craterHole, tianchi);
   } else if (shape === "red-butte") {
     // 2. CANYON-TERRACE: Flat-Topped Stepped Grand Canyon Red-Rock Butte!
     const t1 = new THREE.Mesh(
@@ -2177,47 +2626,31 @@ export function buildArchetypeMountain3D(
     capGrass.position.y = h + 0.01;
     g.add(t1, t2, t3, capGrass);
   } else if (shape === "sky-crystal") {
-    // 3. FLOATING-CLOUD: Solid Sculpted Stone Peak + White-Marble Crystal Pedestal + Side Crystal Prongs + Gleaming Sky-Crystal Spire!
-    const pedH = h * 0.46;
-    const baseRock = makeFlaredCone(baseR * 0.90, baseR * 0.44, pedH, 0xa8927a, 3.2, 1.3);
+    // 3. FLOATING-CLOUD: Authentic Truncated EYEZMAZE Volcano Crater + Broad Volcano-Fused Cyan Tianchi Side-Crater!
+    const pedH = h * 0.76;
+    const baseRock = makeFlaredCone(baseR * 1.04, baseR * 0.36, pedH, 0xb67440, 3.2, 1.32);
+    const collarStoneMat = new THREE.MeshToonMaterial({ color: 0x9e5e32, gradientMap: getEyezmazeToonGradient() });
 
-    const marbleMat = new THREE.MeshToonMaterial({ color: 0xf1f5f9, gradientMap: getEyezmazeToonGradient() });
-    const crystalMat = new THREE.MeshToonMaterial({ color: 0x38bdf8, gradientMap: getEyezmazeToonGradient() });
-    const crystalLightMat = new THREE.MeshToonMaterial({ color: 0x7dd3fc, gradientMap: getEyezmazeToonGradient() });
+    const tianchi = buildFusedSideCraterTianchi(0.95);
+    tianchi.position.set(baseR * 0.80, 0.0, 0.24);
+    g.add(tianchi);
 
-    // Solid white-marble altar cap sealing the summit + glowing cyan energy socket!
-    const altarCap = new THREE.Mesh(new THREE.CylinderGeometry(baseR * 0.48, baseR * 0.44, 0.14, 10), marbleMat);
-    altarCap.position.y = pedH + 0.05;
-    const glowSocket = new THREE.Mesh(
-      new THREE.CylinderGeometry(baseR * 0.30, baseR * 0.34, 0.06, 12),
-      new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+    // Iconic hollow earthen volcano crater rim + sunken dark crater floor (authentic open GROW Island crater — ZERO cyan cone plug!)
+    const craterCollar = new THREE.Mesh(
+      new THREE.TorusGeometry(baseR * 0.33, 0.065, 10, 20),
+      collarStoneMat
     );
-    (glowSocket.material as THREE.Material).userData = { outlineParameters: { visible: false } };
-    glowSocket.position.y = pedH + 0.13;
-
-    // 4 sculpted smaller side-crystal prongs cradling the main spire
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const prong = new THREE.Mesh(new THREE.OctahedronGeometry(baseR * 0.18, 0), crystalLightMat);
-      prong.scale.set(0.65, 1.55, 0.65);
-      prong.position.set(Math.cos(a) * baseR * 0.31, pedH + 0.24, Math.sin(a) * baseR * 0.31);
-      prong.rotation.z = -Math.cos(a) * 0.34;
-      prong.rotation.x = Math.sin(a) * 0.34;
-      g.add(prong);
-    }
-
-    // Tall gleaming faceted main Sky-Crystal Spire seated cleanly into the glowing socket!
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(baseR * 0.40, 0), crystalMat);
-    crystal.scale.set(0.84, 1.72, 0.84);
-    crystal.position.y = pedH + 0.62;
-
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(baseR * 0.48, 0.048, 8, 18),
-      new THREE.MeshToonMaterial({ color: 0xe0f2fe, gradientMap: getEyezmazeToonGradient() })
+    craterCollar.rotation.x = Math.PI / 2;
+    craterCollar.position.y = pedH - 0.01;
+    const craterFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(baseR * 0.29, 18),
+      new THREE.MeshBasicMaterial({ color: 0x4a2514 })
     );
-    halo.rotation.x = Math.PI / 2 + 0.22;
-    halo.position.y = pedH + 0.56;
-    g.add(baseRock, altarCap, glowSocket, crystal, halo);
+    craterFloor.rotation.x = -Math.PI / 2;
+    craterFloor.position.y = pedH + 0.006;
+    craterFloor.userData = { outlineParameters: { visible: false } };
+
+    g.add(baseRock, craterCollar, craterFloor);
   } else if (shape === "tropical-piton") {
     // 4. ATOLL-RING: Rounded Velvet-Emerald Twin Volcanic Pitons (Bora Bora!)
     const dome1 = new THREE.Mesh(
@@ -2330,99 +2763,230 @@ export function buildWorldSurroundings3D(archetype: IslandArchetype): {
   let desertMat: THREE.ShaderMaterial | null = null;
 
   if (bp.surroundings === "sky") {
-    // ---- PURE SKY WORLD: Layered Fluffy 3D EYEZMAZE Sea of Clouds Below (NO OCEAN!) ----
-    const cloudTopMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: getEyezmazeToonGradient() });
-    const cloudUnderMat = new THREE.MeshToonMaterial({ color: 0xdbeafe, gradientMap: getEyezmazeToonGradient() });
-    for (let i = 0; i < 28; i++) {
-      const ring = i < 12 ? 0 : 1;
-      const a = (i / (ring === 0 ? 12 : 16)) * Math.PI * 2 + ring * 0.25;
-      const rad = ring === 0 ? 7.2 + (i % 3) * 1.4 : 13.5 + (i % 4) * 2.4;
+    // ---- PURE SKY WORLD: Crisp 2-Tone Flat-Cel Sea of Clouds (ZERO grey internal intersection seams, ZERO blimp/islet/plane collisions!) ----
+    const cloudSunMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const cloudShadeMat = new THREE.MeshBasicMaterial({ color: 0xd6eeff });
+
+    const buildCelCloudBank = (mainR: number) => {
       const cl = new THREE.Group();
-      const mainR = ring === 0 ? 1.55 + (i % 3) * 0.25 : 2.35 + (i % 3) * 0.4;
-      const p1 = new THREE.Mesh(new THREE.SphereGeometry(mainR, 14, 10), cloudTopMat);
-      p1.scale.set(1.35, 0.56, 1.15);
-      const p2 = new THREE.Mesh(new THREE.SphereGeometry(mainR * 0.72, 12, 8), cloudUnderMat);
-      p2.scale.set(1.25, 0.52, 1.05);
-      p2.position.set(mainR * 0.85, -0.18, 0.35);
-      const p3 = new THREE.Mesh(new THREE.SphereGeometry(mainR * 0.68, 12, 8), cloudTopMat);
-      p3.scale.set(1.2, 0.55, 1.0);
-      p3.position.set(-mainR * 0.82, -0.06, -0.25);
-      cl.add(p1, p2, p3);
-      cl.position.set(Math.cos(a) * rad, ring === 0 ? -2.35 - (i % 3) * 0.35 : -3.45 - (i % 3) * 0.45, Math.sin(a) * rad);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(mainR * 1.06, 20, 14), cloudShadeMat);
+      belly.scale.set(1.46, 0.34, 1.14);
+      belly.position.set(0, -0.24 * mainR * 0.65, 0);
+
+      const domeMain = new THREE.Mesh(new THREE.SphereGeometry(mainR * 0.88, 20, 14), cloudSunMat);
+      domeMain.scale.set(1.20, 0.68, 1.04);
+      domeMain.position.set(-0.06 * mainR, 0.10, 0.04);
+
+      const domeLeft = new THREE.Mesh(new THREE.SphereGeometry(mainR * 0.66, 18, 12), cloudSunMat);
+      domeLeft.scale.set(1.16, 0.62, 0.96);
+      domeLeft.position.set(-mainR * 0.80, -0.05, -0.10);
+
+      const domeRight = new THREE.Mesh(new THREE.SphereGeometry(mainR * 0.70, 18, 12), cloudSunMat);
+      domeRight.scale.set(1.16, 0.60, 1.0);
+      domeRight.position.set(mainR * 0.78, -0.06, 0.12);
+
+      const domeCrown = new THREE.Mesh(new THREE.SphereGeometry(mainR * 0.54, 16, 12), cloudSunMat);
+      domeCrown.scale.set(1.06, 0.72, 0.96);
+      domeCrown.position.set(mainR * 0.22, 0.28, -0.06);
+
+      cl.add(belly, domeMain, domeLeft, domeRight, domeCrown);
+      disableOutlineOnObject(cl);
+      return cl;
+    };
+
+    // Deep under-island cloud sea bed far below the island's rocky root (sells floating altitude!)
+    [
+      [-2.8, -4.45, -2.2, 1.85],
+      [2.6, -4.55, -2.5, 1.75],
+      [0.2, -4.75, 1.6, 1.95],
+    ].forEach(([ux, uy, uz, ur], idx) => {
+      const underCl = buildCelCloudBank(ur);
+      underCl.position.set(ux, uy, uz);
+      underCl.userData.baseY = uy;
+      underCl.userData.phase = idx * 1.3;
+      group.add(underCl);
+      bobbers.push(underCl);
+    });
+
+    // Outer lower cloud sea rings (rad >= 11.2, y <= -3.3 so clouds NEVER touch East Sky-Airship, companion islets, or flying planes!)
+    for (let i = 0; i < 18; i++) {
+      const ring = i < 8 ? 0 : 1;
+      const countInRing = ring === 0 ? 8 : 10;
+      const idxInRing = ring === 0 ? i : i - 8;
+      const a = (idxInRing / countInRing) * Math.PI * 2 + ring * 0.36 + 0.18;
+      const rad = ring === 0 ? 11.4 + (i % 3) * 1.15 : 16.8 + (i % 3) * 2.1;
+      const mainR = ring === 0 ? 1.55 + (i % 2) * 0.22 : 2.25 + (i % 3) * 0.32;
+      const cl = buildCelCloudBank(mainR);
+      cl.position.set(
+        Math.cos(a) * rad,
+        ring === 0 ? -3.35 - (i % 3) * 0.28 : -4.35 - (i % 3) * 0.36,
+        Math.sin(a) * rad
+      );
+      cl.rotation.y = -a + 0.4;
       cl.userData.baseY = cl.position.y;
       cl.userData.phase = i * 0.7;
       group.add(cl);
       bobbers.push(cl);
     }
 
-    // 4 Floating Companion Mini Sky-Islets with tiny trees!
-    const rockMat = new THREE.MeshToonMaterial({ color: 0xb89f86, gradientMap: getEyezmazeToonGradient() });
-    const grassMat = new THREE.MeshToonMaterial({ color: 0x7ee078, gradientMap: getEyezmazeToonGradient() });
-    [
-      [-6.2, 0.75, -2.4, 0.78],
-      [-5.6, 0.22, 3.2, 0.64],
-      [6.4, 0.95, -2.8, 0.72],
-      [5.4, -0.15, 3.6, 0.58],
-    ].forEach(([ix, iy, iz, ir], idx) => {
+    // 3 Distinct, Asymmetric Stepped EYEZMAZE Companion Sky-Islets in Unobstructed Diagonal Sky Pockets!
+    // (ZERO upside-down ConeGeometry spikes! ZERO collision with left/right Visa-Stamp UI columns or mobile Polaroid card!)
+    const satTrunkMat = new THREE.MeshToonMaterial({ color: 0x8b4f24, gradientMap: getEyezmazeToonGradient() });
+    const satLeafBright = new THREE.MeshToonMaterial({ color: 0x19a837, gradientMap: getEyezmazeToonGradient() });
+    const satLeafDeep = new THREE.MeshToonMaterial({ color: 0x108829, gradientMap: getEyezmazeToonGradient() });
+    const satRockMat = new THREE.MeshToonMaterial({ color: 0x9c6234, gradientMap: getEyezmazeToonGradient() });
+    const satStoneMat = new THREE.MeshToonMaterial({ color: 0xd9cbb8, gradientMap: getEyezmazeToonGradient() });
+
+    const isletConfigs: Array<{
+      x: number;
+      y: number;
+      z: number;
+      r: number;
+      sx: number;
+      sz: number;
+      rotY: number;
+      style: "tree" | "shrubs" | "meadow";
+    }> = [
+      { x: -4.45, y: 1.55, z: -3.55, r: 0.66, sx: 1.14, sz: 0.92, rotY: 0.35, style: "tree" },
+      { x: 4.55, y: 1.62, z: -3.45, r: 0.60, sx: 0.94, sz: 1.16, rotY: -0.48, style: "shrubs" },
+      { x: -3.95, y: -1.18, z: 3.15, r: 0.54, sx: 1.12, sz: 0.90, rotY: 0.72, style: "meadow" },
+    ];
+
+    isletConfigs.forEach(({ x: ix, y: iy, z: iz, r: ir, sx, sz, rotY, style }, idx) => {
       const sat = new THREE.Group();
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(ir, ir * 1.65, 8), rockMat);
-      cone.rotation.x = Math.PI;
-      cone.position.y = -ir * 0.75;
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(ir * 0.98, ir * 1.04, 0.16, 12), grassMat);
-      cap.position.y = 0.06;
-      const tinyTree = new THREE.Mesh(
-        new THREE.ConeGeometry(ir * 0.42, ir * 0.95, 8),
-        new THREE.MeshToonMaterial({ color: 0x16a34a, gradientMap: getEyezmazeToonGradient() })
+      const miniTerrace = buildOrganicEyezmazeTerrace({
+        topR: ir,
+        botR: ir * 0.86,
+        cliffH: ir * 0.58,
+        grassH: 0.13,
+        segments: 16,
+        wobble: 0.065,
+        seed: 2.3 + idx * 2.1,
+        cliffHex: 0xb77a44,
+        grassHex: 0x94dc1e,
+        scaleX: sx,
+        scaleZ: sz,
+      });
+      miniTerrace.position.y = -(ir * 0.58 + 0.13);
+      sat.add(miniTerrace);
+
+      // Blunt stepped craggy rock root block underneath (NEVER a sharp upside-down 7-sided cone!)
+      const rootStep1 = new THREE.Mesh(
+        new THREE.CylinderGeometry(ir * 0.76, ir * 0.44, ir * 0.52, 11),
+        satRockMat
       );
-      tinyTree.position.set(0.05, 0.52, 0);
-      sat.add(cone, cap, tinyTree);
+      rootStep1.scale.set(sx * 0.95, 1, sz * 0.95);
+      rootStep1.position.set(0.03 * (idx - 1), -(ir * 0.58 + 0.13 + ir * 0.24), -0.02);
+      addCliffCreaseLines(rootStep1, 14);
+      const rootStep2 = new THREE.Mesh(
+        new THREE.CylinderGeometry(ir * 0.38, ir * 0.18, ir * 0.34, 9),
+        satRockMat
+      );
+      rootStep2.position.set(-0.04 * (idx - 1), -(ir * 0.58 + 0.13 + ir * 0.62), 0.03);
+      addCliffCreaseLines(rootStep2, 14);
+      sat.add(rootStep1, rootStep2);
+
+      if (style === "tree") {
+        // Leaning storybook multi-tuft scalloped emerald tree + mossy stone (ZERO single smooth sphere!)
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.078, ir * 0.56, 8), satTrunkMat);
+        trunk.position.set(-0.04, ir * 0.25, 0.02);
+        trunk.rotation.z = 0.10;
+        [
+          [-0.06, ir * 0.62, 0.02, ir * 0.28, satLeafBright],
+          [-0.22, ir * 0.50, 0.06, ir * 0.21, satLeafDeep],
+          [0.14, ir * 0.50, 0.06, ir * 0.22, satLeafDeep],
+          [0.0, ir * 0.54, -0.12, ir * 0.20, satLeafBright],
+        ].forEach(([tx, ty, tz, tr, tMat]) => {
+          const lobe = new THREE.Mesh(new THREE.SphereGeometry(tr as number, 12, 10), tMat as THREE.Material);
+          lobe.scale.set(1.12, 0.92, 1.06);
+          lobe.position.set(tx as number, ty as number, tz as number);
+          sat.add(lobe);
+        });
+        const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.11, 0), satStoneMat);
+        stone.scale.set(1.2, 0.72, 1.0);
+        stone.position.set(ir * 0.34, 0.05, -0.10);
+        sat.add(trunk, stone);
+      } else if (style === "shrubs") {
+        // Scalloped 4-lobe emerald bush tuft + carved milestone rock
+        [
+          [0.06, ir * 0.22, -0.02, ir * 0.24, satLeafBright],
+          [-0.12, ir * 0.16, 0.08, ir * 0.19, satLeafDeep],
+          [0.20, ir * 0.15, 0.08, ir * 0.17, satLeafDeep],
+          [0.02, ir * 0.16, -0.16, ir * 0.16, satLeafBright],
+        ].forEach(([bx, by, bz, br, bMat]) => {
+          const b = new THREE.Mesh(new THREE.SphereGeometry(br as number, 12, 10), bMat as THREE.Material);
+          b.scale.set(1.12, 0.86, 1.04);
+          b.position.set(bx as number, by as number, bz as number);
+          sat.add(b);
+        });
+        const cairn = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), satStoneMat);
+        cairn.scale.set(0.85, 1.25, 0.85);
+        cairn.position.set(-0.20, 0.12, -0.12);
+        sat.add(cairn);
+      } else {
+        // Low mossy boulder + 3-tuft shrub + crisp wildflower tuft
+        const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15, 0), satStoneMat);
+        boulder.scale.set(1.25, 0.74, 1.0);
+        boulder.position.set(-0.12, 0.08, -0.04);
+        [
+          [0.13, 0.13, 0.05, ir * 0.19, satLeafBright],
+          [0.24, 0.09, 0.09, ir * 0.14, satLeafDeep],
+          [0.05, 0.09, 0.14, ir * 0.14, satLeafDeep],
+        ].forEach(([bx, by, bz, br, bMat]) => {
+          const b = new THREE.Mesh(new THREE.SphereGeometry(br as number, 12, 10), bMat as THREE.Material);
+          b.scale.set(1.12, 0.82, 1.04);
+          b.position.set(bx as number, by as number, bz as number);
+          sat.add(b);
+        });
+        const flowers = buildCrispWildflowerCluster(3.1, 0.55);
+        flowers.position.set(-0.02, 0.005, 0.14);
+        sat.add(boulder, flowers);
+      }
+
       sat.position.set(ix, iy, iz);
+      sat.rotation.y = rotY;
       sat.userData.baseY = iy;
-      sat.userData.phase = idx * 1.4;
+      sat.userData.phase = idx * 1.5;
       group.add(sat);
       bobbers.push(sat);
     });
 
-    // Drifting Cute Striped Hot-Air Balloon circling the sky-island!
+    // Drifting Cute Striped Hot-Air Balloon with 4 Visible Rigging Ropes framed cleanly INSIDE the panorama viewport!
     const hab = new THREE.Group();
     const env = new THREE.Mesh(
-      new THREE.SphereGeometry(0.48, 14, 12),
+      new THREE.SphereGeometry(0.38, 18, 14),
       new THREE.MeshToonMaterial({ color: 0xfb7185, gradientMap: getEyezmazeToonGradient() })
     );
-    env.scale.set(0.92, 1.15, 0.92);
+    env.scale.set(0.92, 1.14, 0.92);
     const stripe = new THREE.Mesh(
-      new THREE.TorusGeometry(0.44, 0.06, 8, 14),
+      new THREE.TorusGeometry(0.345, 0.046, 10, 18),
       new THREE.MeshToonMaterial({ color: 0xfef08a, gradientMap: getEyezmazeToonGradient() })
     );
     stripe.rotation.x = Math.PI / 2;
-    const basket = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.18, 0.22),
-      new THREE.MeshToonMaterial({ color: 0x92400e, gradientMap: getEyezmazeToonGradient() })
-    );
-    basket.position.y = -0.72;
+    const basketMat = new THREE.MeshToonMaterial({ color: 0x92400e, gradientMap: getEyezmazeToonGradient() });
+    const ropeMat = new THREE.MeshToonMaterial({ color: 0x451a03, gradientMap: getEyezmazeToonGradient() });
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.18), basketMat);
+    basket.position.y = -0.58;
+    [
+      [-0.07, -0.07],
+      [0.07, -0.07],
+      [-0.07, 0.07],
+      [0.07, 0.07],
+    ].forEach(([rx, rz]) => {
+      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 6), ropeMat);
+      rope.position.set(rx * 1.25, -0.38, rz * 1.25);
+      rope.rotation.z = rx * 1.8;
+      rope.rotation.x = -rz * 1.8;
+      hab.add(rope);
+    });
     hab.add(env, stripe, basket);
-    hab.userData.orbitRadius = 6.8;
-    hab.userData.orbitY = 2.6;
-    hab.userData.orbitSpeed = 0.14;
-    hab.userData.orbitPhase = 0.6;
+    // Parked high in the open back-left sky pocket (far from planted landmarks, clear of UI columns & viewport edges!)
+    hab.userData.orbitRadius = 6.7;
+    hab.userData.orbitY = 3.9;
+    hab.userData.orbitSpeed = 0.0;
+    hab.userData.orbitPhase = -2.46;
     group.add(hab);
     orbiters.push(hab);
-
-    // Gliding White Paper Airplane orbiting the sky!
-    const plane = new THREE.Group();
-    const wing = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 0.68, 3),
-      new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: getEyezmazeToonGradient() })
-    );
-    wing.rotation.x = Math.PI / 2;
-    wing.scale.set(1.1, 1, 0.22);
-    plane.add(wing);
-    plane.userData.orbitRadius = 5.8;
-    plane.userData.orbitY = 1.9;
-    plane.userData.orbitSpeed = 0.36;
-    plane.userData.orbitPhase = 2.8;
-    group.add(plane);
-    orbiters.push(plane);
   } else if (bp.surroundings === "desert") {
     // ---- PURE DESERT WORLD: Boundless Rolling Golden Sand-Dune Sea (NO OCEAN!) ----
     const duneGeo = new THREE.PlaneGeometry(115, 115, 96, 96);
@@ -2976,7 +3540,14 @@ export function buildWorldSurroundings3D(archetype: IslandArchetype): {
       new THREE.MeshToonMaterial({ color: 0xfef08a, gradientMap: getEyezmazeToonGradient() })
     );
     bTop.position.y = 0.38;
-    buoy.add(bBase, bStripe, bTop);
+    const buoyFoam = new THREE.Mesh(
+      new THREE.RingGeometry(0.28, 0.40, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+    );
+    buoyFoam.rotation.x = -Math.PI / 2;
+    buoyFoam.position.y = -0.01;
+    disableOutlineOnObject(buoyFoam);
+    buoy.add(bBase, bStripe, bTop, buoyFoam);
     buoy.position.set(4.85, -0.16, 3.25);
     buoy.userData.baseY = -0.16;
     buoy.userData.phase = 0.4;
@@ -2984,32 +3555,85 @@ export function buildWorldSurroundings3D(archetype: IslandArchetype): {
     bobbers.push(buoy);
 
     if (archetype === "classic") {
-      // Cheerful EYEZMAZE Cartoon Blue Whale Back + Bubbly Water Spout off the West Coast!
+      // Cartoon EYEZMAZE whale: rich storybook azure-blue back-hump + submerged tail fluke rising out of an integrated
+      // figure-8 white polka-dot sea-foam collar (tail root sunk well BELOW ocean y=-0.24 -> ZERO floating sticker look!)
       const whale = new THREE.Group();
-      const wMat = new THREE.MeshToonMaterial({ color: 0x2563eb, gradientMap: getEyezmazeToonGradient() });
-      const back = new THREE.Mesh(new THREE.SphereGeometry(0.56, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), wMat);
-      back.scale.set(0.85, 0.72, 1.35);
-      const tailStem = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.48, 8), wMat);
-      tailStem.position.set(0, 0.22, -0.78);
-      tailStem.rotation.x = -0.35;
-      const flukeL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.22), wMat);
-      flukeL.position.set(-0.18, 0.42, -0.90);
-      flukeL.rotation.z = 0.28;
-      const flukeR = flukeL.clone();
-      flukeR.position.x = 0.18;
-      flukeR.rotation.z = -0.28;
-      const spoutMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
-      spoutMat.userData = { outlineParameters: { visible: false } };
-      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.025, 0.56, 8), spoutMat);
-      jet.position.set(0, 0.62, 0.18);
-      const splashL = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), spoutMat);
-      splashL.position.set(-0.14, 0.90, 0.18);
-      const splashR = splashL.clone();
-      splashR.position.x = 0.14;
-      whale.add(back, tailStem, flukeL, flukeR, jet, splashL, splashR);
-      whale.position.set(-5.75, -0.20, 1.95);
-      whale.rotation.y = 0.52;
-      whale.userData.baseY = -0.20;
+      const wMat = new THREE.MeshToonMaterial({ color: 0x2b8ae6, gradientMap: getEyezmazeToonGradient() });
+
+      const hump = new THREE.Mesh(
+        new THREE.SphereGeometry(0.54, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        wMat
+      );
+      hump.scale.set(0.88, 0.66, 1.26);
+      hump.position.set(0, -0.09, 0.22);
+
+      const tailShape = new THREE.Shape();
+      tailShape.moveTo(-0.07, -0.44);
+      tailShape.lineTo(-0.07, 0.02);
+      tailShape.bezierCurveTo(-0.16, 0.10, -0.32, 0.15, -0.40, 0.33);
+      tailShape.bezierCurveTo(-0.25, 0.33, -0.10, 0.27, 0, 0.20);
+      tailShape.bezierCurveTo(0.10, 0.27, 0.25, 0.33, 0.40, 0.33);
+      tailShape.bezierCurveTo(0.32, 0.15, 0.16, 0.10, 0.07, 0.02);
+      tailShape.lineTo(0.07, -0.44);
+      tailShape.closePath();
+      const tailGeo = new THREE.ExtrudeGeometry(tailShape, {
+        depth: 0.07,
+        bevelEnabled: true,
+        bevelSize: 0.024,
+        bevelThickness: 0.024,
+        bevelSegments: 3,
+        curveSegments: 14,
+      });
+      tailGeo.translate(0, 0, -0.035);
+      const tail = new THREE.Mesh(tailGeo, wMat);
+      // Local y=-0.05 with whale.y=-0.18 puts tail root deep underwater while hump & tail each get a crisp white waterline collar!
+      tail.position.set(0, -0.05, -0.94);
+      tail.rotation.y = -0.42;
+      tail.rotation.x = -0.16;
+
+      const foamGroup = new THREE.Group();
+      const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      foamMat.userData = { waterRole: "foam", outlineParameters: { visible: false } };
+      const humpFoam = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.62, 28), foamMat);
+      humpFoam.rotation.x = -Math.PI / 2;
+      humpFoam.scale.set(1.02, 1.44, 1);
+      humpFoam.position.set(0, -0.005, 0.22);
+      const tailFoam = new THREE.Mesh(new THREE.RingGeometry(0.08, 0.25, 22), foamMat);
+      tailFoam.rotation.x = -Math.PI / 2;
+      tailFoam.scale.set(1.42, 1.05, 1);
+      tailFoam.position.set(0, -0.005, -0.94);
+      foamGroup.add(humpFoam, tailFoam);
+      [
+        [-0.58, -0.004, 0.42, 0.08],
+        [0.56, -0.004, 0.30, 0.07],
+        [-0.24, -0.004, -0.64, 0.07],
+        [0.26, -0.004, -0.70, 0.065],
+        [0.06, -0.004, 1.04, 0.065],
+      ].forEach(([bx, by, bz, br]) => {
+        const dot = new THREE.Mesh(new THREE.CircleGeometry(br, 14), foamMat);
+        dot.rotation.x = -Math.PI / 2;
+        dot.position.set(bx, by, bz);
+        foamGroup.add(dot);
+      });
+      [
+        [0, 0.36, 0.30, 0.062],
+        [-0.07, 0.52, 0.32, 0.072],
+        [0.07, 0.52, 0.32, 0.072],
+        [-0.18, 0.62, 0.34, 0.088],
+        [0.18, 0.62, 0.34, 0.088],
+        [-0.27, 0.54, 0.35, 0.052],
+        [0.27, 0.54, 0.35, 0.052],
+      ].forEach(([sx, sy, sz, sr]) => {
+        const drop = new THREE.Mesh(new THREE.SphereGeometry(sr, 10, 8), foamMat);
+        drop.position.set(sx, sy, sz);
+        foamGroup.add(drop);
+      });
+      disableOutlineOnObject(foamGroup);
+
+      whale.add(hump, tail, foamGroup);
+      whale.position.set(-5.65, -0.18, 1.88);
+      whale.rotation.y = 0.68;
+      whale.userData.baseY = -0.18;
       whale.userData.phase = 1.8;
       group.add(whale);
       bobbers.push(whale);
@@ -3086,24 +3710,32 @@ export function buildMountainFilmCanister(): THREE.Group {
   return g;
 }
 
-/** Mountain LV.2/3: Inverted Hard-Shell Travel Suitcase Gondola Cabin */
+/** Mountain LV.2/3: Inverted Hard-Shell Travel Suitcase Gondola Cabin with Visible Aerial Hanger & Pulley! */
 export function buildSuitcaseGondola(): THREE.Group {
   const g = new THREE.Group();
+  const metalMat = new THREE.MeshToonMaterial({ color: 0x475569, gradientMap: getEyezmazeToonGradient() });
   const caseBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.2, 0.18),
-    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.38 })
+    new THREE.BoxGeometry(0.26, 0.18, 0.17),
+    new THREE.MeshToonMaterial({ color: 0xf97316, gradientMap: getEyezmazeToonGradient() })
   );
+  caseBody.position.y = -0.10;
   caseBody.castShadow = true;
   const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.3, 0.04, 0.2),
-    new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 })
+    new THREE.BoxGeometry(0.275, 0.04, 0.185),
+    new THREE.MeshToonMaterial({ color: 0xfef08a, gradientMap: getEyezmazeToonGradient() })
   );
-  const handle = new THREE.Mesh(
-    new THREE.TorusGeometry(0.06, 0.015, 8, 12, Math.PI),
-    new THREE.MeshStandardMaterial({ color: 0x334155 })
+  stripe.position.y = -0.10;
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 8, 12, Math.PI), metalMat);
+  handle.position.y = -0.01;
+  const hangerArm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 8), metalMat);
+  hangerArm.position.y = 0.05;
+  const pulley = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, 0.024, 10),
+    new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: getEyezmazeToonGradient() })
   );
-  handle.position.y = 0.1;
-  g.add(caseBody, stripe, handle);
+  pulley.rotation.x = Math.PI / 2;
+  pulley.position.y = 0.10;
+  g.add(caseBody, stripe, handle, hangerArm, pulley);
   return g;
 }
 
@@ -3189,73 +3821,181 @@ export function buildCityPolaroidProps(photoUrl?: string): THREE.Group {
   return g;
 }
 
-/** Forest LV.2: Inflated Red-and-White Polka-Dot Mushroom Tent */
+/** Forest LV.2: Cute EYEZMAZE Red-and-White Polka-Dot Mushroom Fairy Cottage! */
 export function buildMushroomTent(): THREE.Group {
   const g = new THREE.Group();
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.28, 0.34, 16),
-    new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.55 })
-  );
-  stem.position.y = 0.17;
+  const creamMat = new THREE.MeshToonMaterial({ color: 0xfff8dc, gradientMap: getEyezmazeToonGradient() });
+  const redMat = new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: getEyezmazeToonGradient() });
+  const dotMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: getEyezmazeToonGradient() });
+  const woodMat = new THREE.MeshToonMaterial({ color: 0x92400e, gradientMap: getEyezmazeToonGradient() });
+  const glowMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  glowMat.userData = { outlineParameters: { visible: false } };
+
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.30, 16), creamMat);
+  stem.position.y = 0.15;
   stem.castShadow = true;
 
+  // Cute arched wooden cottage door + glowing warm window
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.18, 0.05), woodMat);
+  doorFrame.position.set(0, 0.09, 0.21);
+  const doorWin = new THREE.Mesh(new THREE.CircleGeometry(0.036, 12), glowMat);
+  doorWin.userData = { outlineParameters: { visible: false } };
+  doorWin.position.set(0, 0.13, 0.238);
+
   const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.42, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 })
+    new THREE.SphereGeometry(0.35, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    redMat
   );
-  cap.position.y = 0.26;
+  cap.position.y = 0.24;
   cap.castShadow = true;
 
-  const dotMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  // Raised white polka dots placed ON the outer surface of the red mushroom cap (radius 0.35 from y=0.24!)
   [
-    [0.2, 0.52, 0.18],
-    [-0.22, 0.48, 0.16],
-    [0.02, 0.58, -0.2],
-    [-0.14, 0.5, -0.22],
+    [0.18, 0.48, 0.18],
+    [-0.19, 0.46, 0.16],
+    [0.0, 0.56, 0.14],
+    [0.19, 0.45, -0.17],
+    [-0.17, 0.48, -0.18],
+    [0.02, 0.57, -0.12],
   ].forEach(([dx, dy, dz]) => {
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), dotMat);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), dotMat);
+    dot.scale.set(1.1, 0.65, 1.1);
     dot.position.set(dx, dy, dz);
     g.add(dot);
   });
 
-  g.add(stem, cap);
+  g.add(stem, doorFrame, doorWin, cap);
   return g;
 }
 
-/** Forest LV.3 MAX: Rotating Tree-Stump Vinyl Record Player! */
+/** Forest LV.3 MAX: Cute Honey-Wood Tree-Stump Vinyl Gramophone (with Golden Horn — NEVER looks like a dark open well!) */
 export function buildVinylStump(): { group: THREE.Group; disc: THREE.Mesh } {
   const group = new THREE.Group();
-  const bark = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.38, 0.44, 0.32, 20),
-    new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.85 })
-  );
-  bark.position.y = 0.16;
+  const barkMat = new THREE.MeshToonMaterial({ color: 0xa16227, gradientMap: getEyezmazeToonGradient() });
+  const woodTopMat = new THREE.MeshToonMaterial({ color: 0xf6deb3, gradientMap: getEyezmazeToonGradient() });
+  const discMat = new THREE.MeshToonMaterial({ color: 0x27272a, gradientMap: getEyezmazeToonGradient() });
+  const labelMat = new THREE.MeshToonMaterial({ color: 0xfb7185, gradientMap: getEyezmazeToonGradient() });
+  const brassMat = new THREE.MeshToonMaterial({ color: 0xfbbf24, gradientMap: getEyezmazeToonGradient() });
+
+  const bark = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.26, 18), barkMat);
+  bark.position.y = 0.13;
   bark.castShadow = true;
 
-  const disc = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.34, 0.03, 28),
-    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.25, metalness: 0.2 })
-  );
-  disc.position.y = 0.33;
+  // Visible warm honey-cream cut-wood ring around the record!
+  const woodCut = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.35, 0.03, 18), woodTopMat);
+  woodCut.position.y = 0.265;
 
-  const label = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.12, 0.12, 0.036, 20),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
-  );
-  label.position.y = 0.332;
-  disc.add(label);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.028, 24), discMat);
+  disc.position.y = 0.285;
 
-  // Cute twig tonearm resting onto the spinning vinyl
-  const arm = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.018, 0.022, 0.34, 8),
-    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.5 })
-  );
-  arm.rotation.z = Math.PI / 2.2;
-  arm.rotation.y = 0.4;
-  arm.position.set(0.24, 0.38, 0.12);
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.034, 18), labelMat);
+  label.position.y = 0.004;
+  const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.05, 10), brassMat);
+  spindle.position.y = 0.014;
+  disc.add(label, spindle);
 
-  group.add(bark, disc, arm);
+  // Cute vintage golden gramophone horn & tonearm perched on the stump edge!
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.18, 8), brassMat);
+  post.position.set(0.24, 0.36, -0.14);
+  const horn = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 14, 1, true), brassMat);
+  horn.position.set(0.14, 0.48, -0.04);
+  horn.rotation.z = 1.15;
+  horn.rotation.y = -0.55;
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.020, 0.24, 8), brassMat);
+  arm.rotation.z = Math.PI / 2.15;
+  arm.rotation.y = 0.45;
+  arm.position.set(0.17, 0.32, 0.06);
+
+  group.add(bark, woodCut, disc, post, horn, arm);
   return { group, disc };
+}
+
+/**
+ * Authentic Hand-Sculpted EYEZMAZE Plump Billowing Tree!
+ * Replaces low-poly CC0 GLB `treeAutumn` ("Cube Tree") and `treePine`/`treeOak` ("Mint Popsicle Cones")
+ * with rich rounded cel-shaded foliage clusters and warm brown trunks matching EYEZMAZE Refs 1 & 3!
+ */
+export function buildEyezmazeTree3D(
+  variant: "emerald" | "meadow" | "autumn" = "emerald",
+  scale = 1.0
+): THREE.Group {
+  const g = new THREE.Group();
+  const grad = getEyezmazeToonGradient();
+  const trunkMat = new THREE.MeshToonMaterial({ color: 0x8b4f24, gradientMap: grad });
+
+  const palette =
+    variant === "autumn"
+      ? [0xf97316, 0xfbbf24, 0xea580c]
+      : variant === "meadow"
+      ? [0x22b83e, 0x179e31, 0x34c749]
+      : [0x18a837, 0x118d2b, 0x24ba43];
+
+  const m0 = new THREE.MeshToonMaterial({ color: palette[0], gradientMap: grad });
+  const m1 = new THREE.MeshToonMaterial({ color: palette[1], gradientMap: grad });
+  const m2 = new THREE.MeshToonMaterial({ color: palette[2], gradientMap: grad });
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.105, 0.38, 10), trunkMat);
+  trunk.position.y = 0.19;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  // Asymmetric 4-lobe billowing Ghibli × EYEZMAZE rounded crown (ZERO sharp cones, ZERO rectangular boxes!)
+  const puffs: Array<[number, number, number, number, THREE.Material]> = [
+    [0.0, 0.54, 0.0, 0.25, m0],
+    [-0.14, 0.44, 0.07, 0.19, m1],
+    [0.15, 0.45, 0.05, 0.18, m2],
+    [0.02, 0.46, -0.13, 0.18, m1],
+  ];
+  puffs.forEach(([px, py, pz, pr, mat]) => {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(pr, 16, 12), mat);
+    p.scale.set(1.14, 0.92, 1.08);
+    p.position.set(px, py, pz);
+    p.castShadow = true;
+    p.receiveShadow = true;
+    g.add(p);
+  });
+
+  g.scale.setScalar(scale);
+  return g;
+}
+
+/**
+ * Authentic Rounded EYEZMAZE Storybook Alpine Cottage (`upgrade-chalet`)!
+ * Replaces boxy grey/green CC0 `townHouse` GLB with warm cream-clay walls, coral-terracotta roof & glowing windows!
+ */
+export function buildEyezmazeChalet3D(scale = 1.0): THREE.Group {
+  const g = new THREE.Group();
+  const grad = getEyezmazeToonGradient();
+  const wallMat = new THREE.MeshToonMaterial({ color: 0xfff7e2, gradientMap: grad });
+  const roofMat = new THREE.MeshToonMaterial({ color: 0xe0563f, gradientMap: grad });
+  const woodMat = new THREE.MeshToonMaterial({ color: 0x8b4f24, gradientMap: grad });
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  winMat.userData = { outlineParameters: { visible: false } };
+
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.05, 14), woodMat);
+  plinth.position.y = 0.025;
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.32), wallMat);
+  walls.position.y = 0.16;
+  walls.castShadow = true;
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.33, 0.22, 4), roofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set(1.08, 1, 0.98);
+  roof.position.y = 0.38;
+  roof.castShadow = true;
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.07), wallMat);
+  chimney.position.set(0.11, 0.42, -0.06);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.03), woodMat);
+  door.position.set(-0.06, 0.11, 0.162);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), winMat);
+  win.userData = { outlineParameters: { visible: false } };
+  win.position.set(0.09, 0.16, 0.162);
+
+  g.add(plinth, walls, roof, chimney, door, win);
+  g.scale.setScalar(scale);
+  return g;
 }
 
 /** Coast LV.3 MAX: Floating White Sailboat Cinema Screen projecting User's Real Photo! */
@@ -3654,6 +4394,7 @@ export function buildSecretEnding3D(
       })
     );
     beam.position.y = -0.1;
+    disableOutlineOnObject(beam);
 
     // Floating Holographic Postcard below saucer
     const holo = new THREE.Mesh(
@@ -4509,18 +5250,83 @@ export function buildAiSculpture3D(parts: AiSculpturePart[]): THREE.Group {
         geo = new THREE.BoxGeometry(0.3, 0.3, 0.3);
     }
 
-    const mat = new THREE.MeshToonMaterial({
-      color: new THREE.Color(pt.color || "#e2e8f0"),
-      gradientMap: getEyezmazeToonGradient(),
-      emissive: pt.emissive ? new THREE.Color(pt.emissive) : new THREE.Color(0x000000),
-      emissiveIntensity: pt.emissive ? 0.72 : 0,
-    });
+    const parsedCol = new THREE.Color(pt.color || "#e2e8f0");
+    const isFlatGroundPad =
+      pt.shape === "cylinder" &&
+      (pt.pos[1] ?? 0) <= 0.115 &&
+      (a[2] ?? 0.4) <= 0.12 &&
+      (a[0] ?? 0.2) >= 0.68;
+    const isWaterBaseDisc =
+      (pt.role === "base" || isFlatGroundPad) &&
+      pt.shape === "cylinder" &&
+      (pt.pos[1] ?? 0) <= 0.115 &&
+      parsedCol.b > parsedCol.r * 1.25 &&
+      parsedCol.g > parsedCol.r * 1.1;
+    const isGrassCoasterPad =
+      isFlatGroundPad &&
+      !isWaterBaseDisc &&
+      parsedCol.g > parsedCol.r * 1.12 &&
+      parsedCol.g > parsedCol.b * 1.25;
+    // Detect low-segment vertical grey rock monolith cylinders (e.g. Yosemite granite cliffs) and sculpt them into warm tapered crags!
+    const isLowSegGreyRockPillar =
+      pt.shape === "cylinder" &&
+      (a[2] ?? 0.4) >= 0.5 &&
+      (a[3] ?? 12) <= 8 &&
+      Math.abs(parsedCol.r - parsedCol.b) < 0.16;
+
+    if (isGrassCoasterPad) {
+      // Harmonize dark-olive ground disks smoothly into the sunny EYEZMAZE lawn (eliminates pasted coaster-puck look!)
+      parsedCol.lerp(new THREE.Color(0x88d422), 0.72);
+    } else if (isLowSegGreyRockPillar) {
+      // Warm sandstone-granite tint + tapered craggy top so rock pillars read as sculpted EYEZMAZE cliffs, never raw grey tubes!
+      parsedCol.lerp(new THREE.Color(0xd6b899), 0.48);
+      geo = new THREE.CylinderGeometry(
+        (a[0] || 0.18) * 0.76,
+        (a[1] || a[0] || 0.22) * 1.04,
+        a[2] || 0.65,
+        7
+      );
+    }
+
+    const mat = isWaterBaseDisc
+      ? new THREE.MeshBasicMaterial({ color: parsedCol })
+      : new THREE.MeshToonMaterial({
+          color: parsedCol,
+          gradientMap: getEyezmazeToonGradient(),
+          emissive: pt.emissive ? new THREE.Color(pt.emissive) : new THREE.Color(0x000000),
+          emissiveIntensity: pt.emissive ? 0.72 : 0,
+        });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(pt.pos[0] || 0, pt.pos[1] || 0, pt.pos[2] || 0);
     if (pt.rot) mesh.rotation.set(pt.rot[0] || 0, pt.rot[1] || 0, pt.rot[2] || 0);
     if (pt.scale) mesh.scale.set(pt.scale[0] || 1, pt.scale[1] || 1, pt.scale[2] || 1);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    if (isFlatGroundPad && !isWaterBaseDisc) {
+      mesh.scale.y *= 0.48;
+      if (isGrassCoasterPad) {
+        mesh.userData = { outlineParameters: { visible: false } };
+        mat.userData = { outlineParameters: { visible: false } };
+      }
+    }
+    if (isLowSegGreyRockPillar) {
+      addCliffCreaseLines(mesh, 20);
+    }
+    if (isWaterBaseDisc) {
+      // Embed water-based landmarks inside a low sculpted warm terracotta EYEZMAZE basin rim (ZERO flat cyan sticker!)
+      mesh.userData = { outlineParameters: { visible: false } };
+      const rimR = (a[0] || 0.85) + 0.03;
+      const basinRim = new THREE.Mesh(
+        new THREE.TorusGeometry(rimR, 0.042, 10, 24),
+        new THREE.MeshToonMaterial({ color: 0xc88a55, gradientMap: getEyezmazeToonGradient() })
+      );
+      basinRim.rotation.x = Math.PI / 2;
+      basinRim.position.set(pt.pos[0] || 0, (pt.pos[1] || 0.05) + 0.015, pt.pos[2] || 0);
+      basinRim.castShadow = true;
+      basinRim.receiveShadow = true;
+      inner.add(basinRim);
+    } else {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
     inner.add(mesh);
   });
 
@@ -5091,21 +5897,21 @@ export function buildContextualMicroDecor3D(opts: {
   hasBeachDetails: boolean;
   hasFestiveBunting?: boolean;
   isNightOrSunset: boolean;
+  streetLamps?: Array<{ x: number; z: number }>;
 }): THREE.Group {
   const g = new THREE.Group();
+  const lamps = opts.streetLamps ?? SCENE_LAYOUT.streetLamps;
 
   if (opts.hasWildflowers) {
     const colors = [0xf472b6, 0xfde047, 0x93c5fd, 0xfda4af, 0xffffff];
-    const petalGeo = new THREE.SphereGeometry(0.055, 8, 6);
+    const petalGeo = new THREE.SphereGeometry(0.052, 8, 6);
     const spots: [number, number][] = [
-      [-2.42, 1.65],
-      [-2.28, 1.82],
-      [-0.68, 2.38],
-      [-0.52, 2.52],
-      [1.62, 2.15],
-      [1.75, 2.28],
-      [-0.55, 0.92],
-      [0.62, 0.85],
+      [-2.36, 1.68],
+      [-2.22, 1.84],
+      [-1.48, 2.34],
+      [1.86, 2.18],
+      [1.98, 2.32],
+      [-0.72, 0.92],
     ];
     spots.forEach(([fx, fz], i) => {
       const m = new THREE.Mesh(
@@ -5119,41 +5925,44 @@ export function buildContextualMicroDecor3D(opts: {
   }
 
   if (opts.hasStreetLamps) {
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+    // Short warm honey-wood EYEZMAZE village lanterns (never tall dark-grey programmer poles!)
+    const poleMat = new THREE.MeshToonMaterial({ color: 0x9a6233, gradientMap: getEyezmazeToonGradient() });
+    const capMat = new THREE.MeshToonMaterial({ color: 0x6b3f1f, gradientMap: getEyezmazeToonGradient() });
     const bulbMat = new THREE.MeshStandardMaterial({
       color: 0xfef08a,
       emissive: 0xf59e0b,
       emissiveIntensity: opts.isNightOrSunset ? 1.4 : 0.35,
       roughness: 0.2,
     });
-    SCENE_LAYOUT.streetLamps.forEach(({ x: lx, z: lz }) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.52, 8), poleMat);
-      pole.position.set(lx, 0.71, lz);
+    lamps.forEach(({ x: lx, z: lz }) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.54, 8), poleMat);
+      pole.position.set(lx, 0.72, lz);
       pole.castShadow = true;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), bulbMat);
-      bulb.position.set(lx, 0.98, lz);
-      g.add(pole, bulb);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), bulbMat);
+      bulb.position.set(lx, 1.03, lz);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.06, 10), capMat);
+      cap.position.set(lx, 1.10, lz);
+      g.add(pole, bulb, cap);
     });
   }
 
-  // Secret Recipe / Era-4 3D Reward: EYEZMAZE-style celebratory colorful pennant bunting across the front plaza!
-  if (opts.hasFestiveBunting && SCENE_LAYOUT.streetLamps.length >= 2) {
-    const [lampA, lampB] = SCENE_LAYOUT.streetLamps;
-    // If street lamps aren't unlocked yet, erect two neat wooden banner posts at the collision-verified lamp spots
+  // Secret Recipe / Era-4 3D Reward: High-clearance celebratory pennant bunting cleanly behind & above the Onky family!
+  if (opts.hasFestiveBunting && lamps.length >= 2) {
+    const [lampA, lampB] = lamps;
     if (!opts.hasStreetLamps) {
       const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.65 });
       [lampA, lampB].forEach(({ x: lx, z: lz }) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.54, 8), woodMat);
-        post.position.set(lx, 0.72, lz);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.62, 8), woodMat);
+        post.position.set(lx, 0.76, lz);
         g.add(post);
       });
     }
 
-    const startPt = new THREE.Vector3(lampA.x, 0.96, lampA.z);
-    const endPt = new THREE.Vector3(lampB.x, 0.96, lampB.z);
+    const startPt = new THREE.Vector3(lampA.x, 1.06, lampA.z);
+    const endPt = new THREE.Vector3(lampB.x, 1.06, lampB.z);
     const midPt = new THREE.Vector3(
       (lampA.x + lampB.x) * 0.5,
-      0.89,
+      1.00,
       (lampA.z + lampB.z) * 0.5
     );
     const curve = new THREE.QuadraticBezierCurve3(startPt, midPt, endPt);
@@ -5164,7 +5973,7 @@ export function buildContextualMicroDecor3D(opts: {
     g.add(cord);
 
     const pennantColors = [0xff5d73, 0xffd166, 0x38bdf8, 0x84cc16, 0xc084fc, 0xfb923c];
-    const flagGeo = new THREE.ConeGeometry(0.052, 0.115, 3);
+    const flagGeo = new THREE.ConeGeometry(0.048, 0.105, 3);
     const flagCount = 9;
     for (let i = 0; i < flagCount; i++) {
       const t = (i + 0.65) / (flagCount + 0.3);
@@ -5177,11 +5986,10 @@ export function buildContextualMicroDecor3D(opts: {
         roughness: 0.4,
       });
       const flag = new THREE.Mesh(flagGeo, flagMat);
-      // Point triangle tip downward below the cord
       flag.rotation.z = Math.PI;
       flag.rotation.y = Math.atan2(-tan.z, tan.x);
       flag.scale.set(1.0, 1.0, 0.28);
-      flag.position.set(pt.x, pt.y - 0.058, pt.z);
+      flag.position.set(pt.x, pt.y - 0.052, pt.z);
       g.add(flag);
     }
   }
@@ -5494,42 +6302,37 @@ export function buildBulletExpressCar3D(isNightOrSunset = false): {
   return { group: g, wheels };
 }
 
-/** Wilderness / National Parks Evolution: Soft Studio-Ghibli Pastel Rainbow Arch behind the peak */
+/** Wilderness / National Parks Evolution: Soft Studio-Ghibli Pastel Rainbow Arch cleanly above the peak & canopy! */
 export function buildWaterfallRainbow3D(): THREE.Group {
   const g = new THREE.Group();
   const bands: [number, number][] = [
-    [1.82, 0xff6b8b],
-    [1.75, 0xffb347],
-    [1.68, 0xfde047],
-    [1.61, 0x4ade80],
-    [1.54, 0x38bdf8],
+    [1.92, 0xff6b8b],
+    [1.85, 0xffb347],
+    [1.78, 0xfde047],
+    [1.71, 0x4ade80],
+    [1.64, 0x38bdf8],
   ];
   bands.forEach(([r, col]) => {
     const arc = new THREE.Mesh(
-      new THREE.TorusGeometry(r, 0.038, 8, 36, Math.PI),
+      new THREE.TorusGeometry(r, 0.036, 8, 36, Math.PI),
       new THREE.MeshBasicMaterial({
         color: col,
         transparent: true,
-        opacity: 0.56,
+        opacity: 0.62,
         depthWrite: false,
       })
     );
     g.add(arc);
   });
 
-  // Soft tiny cloud puffs cradling both ends of the rainbow
-  const puffMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-  });
-  [-1.68, 1.68].forEach((ex) => {
-    const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), puffMat);
-    p1.scale.set(1.3, 0.75, 0.85);
-    p1.position.set(ex, 0.02, 0);
+  // Crisp flat-cel cloud tufts cradling both rainbow ends cleanly outside & above upper-plateau landmarks!
+  const puffMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [-1.78, 1.78].forEach((ex) => {
+    const p1 = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), puffMat);
+    p1.scale.set(1.28, 0.74, 0.84);
+    p1.position.set(ex, 0.04, 0.02);
     const p2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), puffMat);
-    p2.position.set(ex + (ex > 0 ? 0.15 : -0.15), -0.02, 0.04);
+    p2.position.set(ex + (ex > 0 ? 0.14 : -0.14), -0.01, 0.05);
     g.add(p1, p2);
   });
 
@@ -5763,7 +6566,7 @@ export function buildSatelliteShowcaseIslet3D(archetype: IslandArchetype): THREE
     : isVolcanic
     ? 0x84cc16
     : isSky
-    ? 0x7ee078
+    ? 0x8ad81e
     : 0x8cd61e;
 
   const baseColor = isGlacier
@@ -5773,7 +6576,7 @@ export function buildSatelliteShowcaseIslet3D(archetype: IslandArchetype): THREE
     : isVolcanic
     ? 0x475569
     : isSky
-    ? 0xb89f86
+    ? 0xb97c46
     : 0xa97c50;
 
   const topMat = clayMat(topColor, 0.45, 0.25);

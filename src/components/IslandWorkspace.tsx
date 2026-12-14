@@ -47,6 +47,7 @@ import {
   Camera,
   ChevronDown,
   Star,
+  Wand2,
   X,
   Trash2,
 } from "lucide-react";
@@ -392,9 +393,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setArchetypeOverride(arch);
     growSound.playPop();
     if (arch) {
-      showWhisper(`🌋 已切换岛屿地貌为「${ARCHETYPE_META[arch].name}」— ${ARCHETYPE_META[arch].tagline}`, 4200);
+      showWhisper(`${ARCHETYPE_META[arch].icon} 已切换岛屿世界为「${ARCHETYPE_META[arch].name}」`, 3600);
     } else {
-      showWhisper("🏝️ 已恢复按年份自动切换年度专属地貌", 3200);
+      showWhisper("🏝️ 已恢复按年份自动切换专属岛屿地貌", 3200);
     }
   };
 
@@ -559,6 +560,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         setGrowthBanner(null);
         setFlashingBiomes([]);
         setLevelFlash(false);
+        setSelectedBiome(null);
+        setSelectedTripId(null);
         setIntroStage("done");
         setJustUnlocked(true);
         const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
@@ -678,6 +681,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       setGrowthBanner(null);
       setLevelFlash(false);
       setFlashingBiomes([]);
+      setSelectedBiome(null);
+      setSelectedTripId(null);
       setPlaybackTripIds(finalIds);
       setIntroStage("done");
       setUpgradeBurst((prev) => ({ seq: (prev?.seq ?? 0) + 1, targets: [] }));
@@ -1134,7 +1139,11 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                     }`}
                     title="切换/关闭年度隐藏彩蛋结局（UFO / 火箭 / 云鲸 / 热气球）"
                   >
-                    {activeEnding ? SECRET_ENDING_META[activeEnding].icon : "✨"}
+                    {activeEnding ? (
+                      SECRET_ENDING_META[activeEnding].icon
+                    ) : (
+                      <Wand2 className="w-3.5 h-3.5" />
+                    )}
                   </button>
                   <button
                     onClick={() => handleAutoPlay(false)}
@@ -1740,19 +1749,19 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         {!dnaOpen && (
           growthBanner ? (
             <div className="self-center pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
-              <div className="w-48 sm:w-60 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] p-1.5 shadow-[0_4px_0_#2b1f16] overflow-hidden">
+              <div className="w-52 sm:w-64 rounded-2xl bg-[#fffef7] border-2 border-[#2b1f16] p-1.5 shadow-[0_4px_0_#2b1f16] overflow-hidden">
                 {growthBanner.photoUrl && (
                   <img
                     src={growthBanner.photoUrl}
                     alt={growthBanner.title}
-                    className="w-full h-28 sm:h-36 object-cover rounded-xl block"
+                    className="w-full h-24 sm:h-28 object-cover rounded-xl block"
                   />
                 )}
-                <div className="px-1.5 pt-1.5 pb-0.5 text-center">
-                  <div className="text-[11px] sm:text-xs font-extrabold text-[#2b1f16] leading-tight truncate">
+                <div className="px-1.5 pt-1 pb-0.5 text-center">
+                  <div className="text-[11px] sm:text-xs font-extrabold text-[#2b1f16] leading-snug line-clamp-2">
                     {growthBanner.title}
                   </div>
-                  <div className="mt-0.5 text-[10px] font-semibold text-[#6d5947] leading-tight truncate">
+                  <div className="mt-0.5 text-[10px] font-semibold text-[#6d5947] leading-snug line-clamp-2">
                     {growthBanner.date} · {growthBanner.location}
                   </div>
                 </div>
@@ -1946,7 +1955,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               disabled={isPlanted}
               onClick={() => handlePlantVisaStamp(tr)}
               className={`group relative flex items-center gap-2 text-left rounded-2xl border-2 p-1.5 transition ${
-                compact ? "w-[152px] shrink-0" : "w-full"
+                compact ? "w-[172px] shrink-0" : "w-full"
               } ${
                 isPlanted
                   ? "bg-[#efe8d8]/80 border-[#9c8c78] opacity-60 cursor-default"
@@ -1974,7 +1983,13 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               <div className="min-w-0 flex-1 pr-0.5">
                 <div className="flex items-center justify-between gap-1 text-[9px] font-mono font-extrabold text-[#7c6651]">
                   <span>🛂 {tr.date}</span>
-                  <span>{bm.icon}</span>
+                  {isPlanted ? (
+                    <span className="px-1.5 py-0.2 rounded-full bg-[#9be632] border border-[#2b1f16] text-[9px] font-black text-[#2b1f16] leading-tight">
+                      ✓
+                    </span>
+                  ) : (
+                    <span>{bm.icon}</span>
+                  )}
                 </div>
                 <div className="text-[11px] font-extrabold text-[#2b1f16] truncate mt-0.5">
                   {shortTitle}
@@ -1983,11 +1998,6 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                   {isPlanted ? "✓ 已盖章种入" : `促进${bm.short.slice(0, 2)}成长`}
                 </div>
               </div>
-              {isPlanted && (
-                <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#9be632] border border-[#2b1f16] text-[9px] font-black text-[#2b1f16]">
-                  ✓
-                </span>
-              )}
             </button>
           );
         };
@@ -2012,9 +2022,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               {rightStamps.map((tr) => renderVisaStampCard(tr, false))}
             </div>
 
-            {/* Mobile/Tablet Swipeable Visa-Stamp Deck (unplanted stamps automatically stay at the front, scrollbar hidden!) */}
-            <div className="flex lg:hidden fixed bottom-[54px] inset-x-2.5 z-20 flex-col gap-1 pointer-events-none">
-              <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto py-1 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {/* Mobile/Tablet Edge-to-Edge Swipeable Visa-Stamp Deck (bleeds cleanly to 100vw, scrollbar hidden!) */}
+            <div className="flex lg:hidden fixed bottom-[54px] inset-x-0 z-20 flex-col gap-1 pointer-events-none">
+              <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto py-1 px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {mobileSortedStamps.map((tr) => renderVisaStampCard(tr, true))}
               </div>
             </div>
