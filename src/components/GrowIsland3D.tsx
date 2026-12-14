@@ -399,6 +399,14 @@ class FloatingUpBadgeSystem {
     return this.tex;
   }
 
+  clearOld() {
+    for (const b of this.badges) {
+      if (b.age > 0 && b.age < b.maxLife * 0.72) {
+        b.age = b.maxLife * 0.72; // Smoothly fast-fade previous turn's badges on rapid clicks!
+      }
+    }
+  }
+
   emit(worldPos: THREE.Vector3, delay = 0) {
     const mat = new THREE.SpriteMaterial({
       map: this.ensureTex(),
@@ -1390,12 +1398,15 @@ export default function GrowIsland3D({
       return null;
     };
 
-    // Emit crisp 3D "UP!" badges right beside every upgraded building/object (deduped so badges never stack!)
+    // Smoothly fade previous turn's badges so rapid clicking never piles up overlapping UP! bubbles,
+    // and emit up to 3 well-spaced 3D "UP!" badges right beside the newly upgraded structures!
+    upBadgeSysRef.current?.clearOld();
     const emittedPositions: THREE.Vector3[] = [];
-    upgradeBurst.targets.forEach((target) => {
+    for (const target of upgradeBurst.targets) {
+      if (emittedPositions.length >= 3) break;
       const pos = resolveTargetPos(target);
-      if (!pos) return;
-      if (emittedPositions.some((ep) => ep.distanceTo(pos) < 0.85)) return;
+      if (!pos) continue;
+      if (emittedPositions.some((ep) => ep.distanceTo(pos) < 1.15)) continue;
       emittedPositions.push(pos);
       const delay = (emittedPositions.length - 1) * 0.14;
       upBadgeSysRef.current?.emit(pos, delay);
@@ -1412,7 +1423,7 @@ export default function GrowIsland3D({
           life: 0.95,
         }
       );
-    });
+    }
 
     const primary = emittedPositions[0];
     const placed = selectedTripId ? island.slotAllocation.byTripId[selectedTripId] : null;

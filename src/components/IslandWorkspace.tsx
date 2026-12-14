@@ -74,12 +74,12 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   const hasPublicTripsOnLoad =
     IS_PUBLIC_MODE &&
     initialTrips.some((t) => !/^demo\b/i.test(extractYear(t)));
-  // Progressive 3-Act Opening (Public Showcase only):
-  // "idle" = clean LV.0 deserted island + centered CTA button
-  // "playing" = unhurried chronological 1-by-1 growth playback (no skip button, original 1750ms pace)
-  // "done" = full exploration mode (unlocks 🎬 story tour, utility buttons, and bottom 6-biome dock)
-  const [introStage, setIntroStage] = useState<"idle" | "playing" | "done">(
-    hasPublicTripsOnLoad ? "idle" : "done"
+  // Authentic EYEZMAZE GROW Island Gameplay Flow:
+  // "planting" = start on empty LV.0 island; player clicks bespoke Travel Visa Stamps in any order to plant & trigger chain upgrades!
+  // "playing"  = optional auto-demonstration chronological build
+  // "done"     = completed clutter-free 3D island (zero bottom biome status bar; full exploration, 🎬 story tour, 📷 postcard)
+  const [introStage, setIntroStage] = useState<"planting" | "playing" | "done">(
+    hasPublicTripsOnLoad ? "planting" : "done"
   );
   const [justUnlocked, setJustUnlocked] = useState(false);
   const [upgradeBurst, setUpgradeBurst] = useState<{
@@ -87,6 +87,14 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     targets: UpgradeVisualTarget[];
   } | null>(null);
   const [levelFlash, setLevelFlash] = useState(false);
+  const [flashingBiomes, setFlashingBiomes] = useState<BiomeType[]>([]);
+  const [completionCard, setCompletionCard] = useState<{
+    totalLevel: number;
+    maxLevel: number;
+    starRating: number;
+    personalityIcon: string;
+    personalityTitle: string;
+  } | null>(null);
   const [growthBanner, setGrowthBanner] = useState<{
     photoUrl: string | null;
     title: string;
@@ -195,6 +203,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setStoryTourIdx(null);
     setGrowthBanner(null);
     setLevelFlash(false);
+    setFlashingBiomes([]);
   };
 
   const showWhisper = (msg: string, durationMs = 4500) => {
@@ -262,24 +271,18 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         setDnaOpen(false);
         setImporterOpen(false);
         setPostcardUrl(null);
+        setCompletionCard(null);
         return;
       }
       if (importerOpen || postcardUrl) return;
 
-      if (e.key >= "1" && e.key <= "6") {
-        if (introStage !== "done") return;
-        const idx = Number(e.key) - 1;
-        const b = BIOME_ORDER[idx];
-        if (b) handleDockBiomeClick(b);
-      } else if (e.key === "r" || e.key === "R") {
+      if (e.key === "r" || e.key === "R") {
         setResetCamTrigger((n) => n + 1);
         showWhisper("🧭 正在平滑复位 3D 视角", 2200);
       } else if (e.code === "Space") {
         e.preventDefault();
-        if (introStage === "idle") {
-          handleStartIntro();
-        } else if (introStage === "done") {
-          handleAutoPlay();
+        if (introStage === "done") {
+          handleAutoPlay(false);
         }
       }
     };
@@ -373,10 +376,11 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
 
     const nextIsland = computeAnnualIslandState(trips, year);
     const archName = ARCHETYPE_META[nextIsland.archetype].name;
+    setCompletionCard(null);
     if (introStage !== "done" && nextIsland.tripsOnIsland.length > 0) {
-      setIntroStage("idle");
+      setIntroStage("planting");
       setPlaybackTripIds([]);
-      showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点击下方按钮开启足迹成长之旅~`, 3800);
+      showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点选旅行签证印章开始种岛吧！`, 3800);
     } else {
       setIntroStage("done");
       setPlaybackTripIds(null);
@@ -419,18 +423,176 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     }
   };
 
-  // 4-Act Chronological Evolution Replay:
-  // Breathable 2-Beat EYEZMAZE theater cadence:
-  //   Beat 1 (0ms): Build 3D landmark with golden spotlight beacon + clean uploaded photo card
-  //   Beat 2 (+1250ms): Crisp iconic "UP!" badge pop + 3D Onky celebration jump & confetti!
-  const handleAutoPlay = (isFirstIntro = false) => {
+  // Shared GROW Chain-Upgrade Detector (used by both interactive Visa-Stamp planting & auto-replay!)
+  const collectStepUpgrades = (
+    prevState: ReturnType<typeof computeAnnualIslandState>,
+    nextState: ReturnType<typeof computeAnnualIslandState>,
+    tripId: string
+  ): { targets: UpgradeVisualTarget[]; upgradedBiomes: BiomeType[]; isMajor: boolean } => {
+    const targets: UpgradeVisualTarget[] = [];
+    const upgradedBiomes: BiomeType[] = [];
+    let isMajor = false;
+
+    if (nextState.familyCount > prevState.familyCount) {
+      for (let m = prevState.familyCount; m < nextState.familyCount; m++) {
+        if (m === 1 || m === 2 || m === 3) {
+          targets.push({ kind: "family", memberIndex: m });
+          isMajor = true;
+        }
+      }
+    }
+    if (nextState.diversity.trainTier !== prevState.diversity.trainTier) {
+      targets.push({ kind: "rail" });
+      isMajor = true;
+    }
+    if (nextState.diversity.hasWaterfallRainbow && !prevState.diversity.hasWaterfallRainbow) {
+      targets.push({ kind: "rainbow" });
+      isMajor = true;
+    }
+    if (nextState.diversity.hasPropellerPlane && !prevState.diversity.hasPropellerPlane) {
+      targets.push({ kind: "biplane" });
+      isMajor = true;
+    }
+    if (nextState.diversity.hasPaperPlanes && !prevState.diversity.hasPaperPlanes) {
+      targets.push({ kind: "paperPlanes" });
+      isMajor = true;
+    }
+    if (nextState.diversity.hasMiniUfo && !prevState.diversity.hasMiniUfo) {
+      targets.push({ kind: "ufo" });
+      isMajor = true;
+    }
+
+    BIOME_ORDER.forEach((b) => {
+      const prevLv = prevState.biomes[b].level;
+      const nextLv = nextState.biomes[b].level;
+      if (nextLv > prevLv) {
+        upgradedBiomes.push(b);
+        if (nextLv === 2 || nextLv === 3) {
+          targets.push({ kind: "biome", biome: b, level: nextLv });
+          if (nextLv === 3) isMajor = true;
+        }
+      }
+    });
+
+    const recipeUp = nextState.diversity.recipes.some(
+      (r) => r.unlocked && !prevState.diversity.recipes.some((pr) => pr.id === r.id && pr.unlocked)
+    );
+    if (recipeUp) {
+      isMajor = true;
+      if (targets.length === 0) {
+        targets.push({ kind: "trip", tripId });
+      }
+    }
+
+    return { targets, upgradedBiomes, isMajor };
+  };
+
+  // Interactive GROW Visa-Stamp Planting:
+  // Player clicks any unplanted Visa Stamp -> plants its 3D landmark -> nourishes & levels up island systems!
+  const handlePlantVisaStamp = (trip: FootprintTrip) => {
+    const currentIds = playbackTripIds ?? [];
+    if (currentIds.includes(trip.id)) return;
+
+    didAutoStartBgmRef.current = true;
+    if (soundOn && bgmOn && !growSound.isBgmRunning()) {
+      growSound.startBgm();
+      setBgmActive(growSound.isBgmRunning());
+    }
+
     clearTimers();
+    setCompletionCard(null);
+    setPhotoOpen(false);
+    setDnaOpen(false);
+
+    const nextIds = [...currentIds, trip.id];
+    const prevState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, currentIds);
+    const nextState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, nextIds);
+    const { targets, upgradedBiomes, isMajor } = collectStepUpgrades(prevState, nextState, trip.id);
+    const hasChainUpgrade = targets.length > 0;
+    const isFinalStamp = nextIds.length >= fullYearTrips.length;
+
+    // Beat 1 (0ms): Plant landmark on island + show Polaroid photo card
+    setPlaybackTripIds(nextIds);
+    setSelectedBiome(trip.biome);
+    setSelectedTripId(trip.id);
+    growSound.playPop();
+
+    const rawPhoto = trip.photos?.[0]?.url || null;
+    setGrowthBanner({
+      photoUrl: rawPhoto ? withBasePath(rawPhoto) : null,
+      title: trip.title,
+      date: trip.date,
+      location: trip.location,
+    });
+
+    const hideBannerTid = window.setTimeout(() => {
+      setGrowthBanner(null);
+    }, isFinalStamp ? 2250 : 2500);
+    timersRef.current.push(hideBannerTid);
+
+    // Beat 2 (+780ms): Chain-reaction GROW upgrades + 3D "UP!" sprites + bottom upgrade bar flash!
+    const beat2Tid = window.setTimeout(() => {
+      if (upgradedBiomes.length > 0) {
+        setFlashingBiomes(upgradedBiomes);
+        const clrBiome = window.setTimeout(() => setFlashingBiomes([]), 1650);
+        timersRef.current.push(clrBiome);
+      }
+      if (hasChainUpgrade) {
+        setUpgradeBurst((prev) => ({ seq: (prev?.seq ?? 0) + 1, targets }));
+        setLevelFlash(true);
+        const clrLv = window.setTimeout(() => setLevelFlash(false), 1400);
+        timersRef.current.push(clrLv);
+        if (isMajor) {
+          growSound.playMaxFanfare();
+        } else {
+          growSound.playLevelUp();
+        }
+      } else {
+        growSound.playLevelUp();
+      }
+    }, 780);
+    timersRef.current.push(beat2Tid);
+
+    // Final Stamp Planted -> Unlock Completed Island & present GROW Island Final Level Rank!
+    if (isFinalStamp) {
+      const doneTid = window.setTimeout(() => {
+        setGrowthBanner(null);
+        setFlashingBiomes([]);
+        setLevelFlash(false);
+        setIntroStage("done");
+        setJustUnlocked(true);
+        const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
+        timersRef.current.push(hlTid);
+        setUpgradeBurst((prev) => ({ seq: (prev?.seq ?? 0) + 1, targets: [] }));
+        growSound.playMaxFanfare();
+        setCompletionCard({
+          totalLevel: nextState.totalLevel,
+          maxLevel: nextState.maxLevel,
+          starRating: nextState.diversity.starRating,
+          personalityIcon: nextState.diversity.personalityIcon,
+          personalityTitle: nextState.diversity.personalityTitle,
+        });
+      }, 2350);
+      timersRef.current.push(doneTid);
+    }
+  };
+
+  // Optional 4-Act Chronological Auto-Demonstration (finishes remaining stamps or replays full sequence)
+  const handleAutoPlay = (continueFromCurrent = false) => {
+    clearTimers();
+    setCompletionCard(null);
     setActiveCombo(null);
     setActiveEnding(null);
     setTrainTierOverride(null);
     setPhotoOpen(false);
     setDnaOpen(false);
     setPlaybackOrder(null);
+
+    didAutoStartBgmRef.current = true;
+    if (soundOn && bgmOn && !growSound.isBgmRunning()) {
+      growSound.startBgm();
+      setBgmActive(growSound.isBgmRunning());
+    }
 
     const fullIsland = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride);
     const chronoTrips = fullIsland.tripsOnIsland;
@@ -440,88 +602,31 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       return;
     }
 
-    if (isFirstIntro || introStage !== "done") {
-      setIntroStage("playing");
-    }
+    const baseIds =
+      continueFromCurrent && playbackTripIds && playbackTripIds.length < chronoTrips.length
+        ? playbackTripIds
+        : [];
+    const remainingTrips = chronoTrips.filter((t) => !baseIds.includes(t.id));
 
-    setPlaybackTripIds([]);
+    setIntroStage("playing");
+    setPlaybackTripIds(baseIds);
     setSelectedBiome(null);
     setSelectedTripId(null);
     setStoryText(null);
 
-    const detectStepUpgrades = (
-      prevState: ReturnType<typeof computeAnnualIslandState>,
-      nextState: ReturnType<typeof computeAnnualIslandState>,
-      tripId: string
-    ): { targets: UpgradeVisualTarget[]; isMajor: boolean } => {
-      const targets: UpgradeVisualTarget[] = [];
-      let isMajor = false;
+    let cursorMs = 450;
 
-      if (nextState.familyCount > prevState.familyCount) {
-        for (let m = prevState.familyCount; m < nextState.familyCount; m++) {
-          if (m === 1 || m === 2 || m === 3) {
-            targets.push({ kind: "family", memberIndex: m });
-            isMajor = true;
-          }
-        }
-      }
-      if (nextState.diversity.trainTier !== prevState.diversity.trainTier) {
-        targets.push({ kind: "rail" });
-        isMajor = true;
-      }
-      if (nextState.diversity.hasWaterfallRainbow && !prevState.diversity.hasWaterfallRainbow) {
-        targets.push({ kind: "rainbow" });
-        isMajor = true;
-      }
-      if (nextState.diversity.hasPropellerPlane && !prevState.diversity.hasPropellerPlane) {
-        targets.push({ kind: "biplane" });
-        isMajor = true;
-      }
-      if (nextState.diversity.hasPaperPlanes && !prevState.diversity.hasPaperPlanes) {
-        targets.push({ kind: "paperPlanes" });
-        isMajor = true;
-      }
-      if (nextState.diversity.hasMiniUfo && !prevState.diversity.hasMiniUfo) {
-        targets.push({ kind: "ufo" });
-        isMajor = true;
-      }
-
-      BIOME_ORDER.forEach((b) => {
-        const prevLv = prevState.biomes[b].level;
-        const nextLv = nextState.biomes[b].level;
-        if (nextLv > prevLv && (nextLv === 2 || nextLv === 3)) {
-          targets.push({ kind: "biome", biome: b, level: nextLv });
-          if (nextLv === 3) isMajor = true;
-        }
-      });
-
-      const recipeUp = nextState.diversity.recipes.some(
-        (r) => r.unlocked && !prevState.diversity.recipes.some((pr) => pr.id === r.id && pr.unlocked)
-      );
-      if (recipeUp) {
-        isMajor = true;
-        if (targets.length === 0) {
-          targets.push({ kind: "trip", tripId });
-        }
-      }
-
-      return { targets, isMajor };
-    };
-
-    let cursorMs = 550;
-
-    chronoTrips.forEach((trip, stepIdx) => {
-      const prevIds = chronoTrips.slice(0, stepIdx).map((t) => t.id);
-      const nextIds = chronoTrips.slice(0, stepIdx + 1).map((t) => t.id);
+    remainingTrips.forEach((trip, idx) => {
+      const prevIds = [...baseIds, ...remainingTrips.slice(0, idx).map((t) => t.id)];
+      const nextIds = [...baseIds, ...remainingTrips.slice(0, idx + 1).map((t) => t.id)];
       const prevState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, prevIds);
       const nextState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, nextIds);
-      const { targets, isMajor } = detectStepUpgrades(prevState, nextState, trip.id);
+      const { targets, upgradedBiomes, isMajor } = collectStepUpgrades(prevState, nextState, trip.id);
       const hasUpgrade = targets.length > 0;
       const stepStartMs = cursorMs;
-      const stepDurationMs = hasUpgrade ? 3850 : 2850;
+      const stepDurationMs = hasUpgrade ? 3600 : 2650;
       cursorMs += stepDurationMs;
 
-      // BEAT 1: Build the landmark with 3D golden spotlight beacon & crisp photo + title + date/location card
       const buildTid = window.setTimeout(() => {
         setPlaybackTripIds(nextIds);
         setSelectedBiome(trip.biome);
@@ -538,88 +643,90 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
 
         if (!hasUpgrade) {
           const gentleTid = window.setTimeout(() => {
+            if (upgradedBiomes.length > 0) setFlashingBiomes(upgradedBiomes);
             growSound.playLevelUp();
-          }, 720);
+          }, 680);
           timersRef.current.push(gentleTid);
         }
       }, stepStartMs);
       timersRef.current.push(buildTid);
 
-      // BEAT 2 (+1250ms): Pop 3D "UP!" sprites directly beside every upgraded building/object on the island!
       if (hasUpgrade) {
         const upgradeTid = window.setTimeout(() => {
           setUpgradeBurst((prev) => ({ seq: (prev?.seq ?? 0) + 1, targets }));
+          setFlashingBiomes(upgradedBiomes);
           setLevelFlash(true);
-          const clr = window.setTimeout(() => setLevelFlash(false), 1500);
+          const clr = window.setTimeout(() => {
+            setLevelFlash(false);
+            setFlashingBiomes([]);
+          }, 1500);
           timersRef.current.push(clr);
           if (isMajor) {
             growSound.playMaxFanfare();
           } else {
             growSound.playLevelUp();
           }
-        }, stepStartMs + 1250);
+        }, stepStartMs + 1150);
         timersRef.current.push(upgradeTid);
       }
     });
 
-    // Finale: smoothly transition into Act 3 Full Exploration Mode
+    const finalIds = [...baseIds, ...remainingTrips.map((t) => t.id)];
+    const finalState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride, finalIds);
+
     const endTid = window.setTimeout(() => {
       setGrowthBanner(null);
       setLevelFlash(false);
-      setPlaybackTripIds(null);
+      setFlashingBiomes([]);
+      setPlaybackTripIds(finalIds);
       setIntroStage("done");
       setUpgradeBurst((prev) => ({ seq: (prev?.seq ?? 0) + 1, targets: [] }));
-      if (isFirstIntro) {
-        setJustUnlocked(true);
-        const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
-        timersRef.current.push(hlTid);
-      }
+      setJustUnlocked(true);
+      const hlTid = window.setTimeout(() => setJustUnlocked(false), 6500);
+      timersRef.current.push(hlTid);
       growSound.playMaxFanfare();
-      showWhisper(
-        isFirstIntro
-          ? `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」成长完成！点任意 3D 地标看原图，或点右上角 🎬 开启故事导览~`
-          : `🎉 ${island.year}「${fullIsland.diversity.personalityIcon} ${fullIsland.diversity.personalityTitle}」演化完成！LV.${fullIsland.totalLevel}/${fullIsland.maxLevel}`,
-        6500
-      );
+      setCompletionCard({
+        totalLevel: finalState.totalLevel,
+        maxLevel: finalState.maxLevel,
+        starRating: finalState.diversity.starRating,
+        personalityIcon: finalState.diversity.personalityIcon,
+        personalityTitle: finalState.diversity.personalityTitle,
+      });
     }, cursorMs + 350);
     timersRef.current.push(endTid);
   };
 
-  // Act 1 -> Act 2: Single prominent CTA button unlocks browser Web Audio BGM & begins chronological growth playback!
-  const handleStartIntro = () => {
-    didAutoStartBgmRef.current = true;
-    if (soundOn && bgmOn && !growSound.isBgmRunning()) {
-      growSound.startBgm();
-      setBgmActive(growSound.isBgmRunning());
-    }
-    handleAutoPlay(true);
-  };
-
+  // Start / Restart Interactive GROW Visa-Stamp Planting Game (resets island cleanly to LV.0 empty island!)
   const handleManualReset = () => {
     clearTimers();
+    setCompletionCard(null);
     setActiveCombo(null);
     setActiveEnding(null);
     setTrainTierOverride(null);
     setPhotoOpen(false);
+    setDnaOpen(false);
     setPlaybackOrder(null);
     setSelectedBiome(null);
     setSelectedTripId(null);
 
-    // If island is already cleared (or partway through manual rebuild), clicking ↺ again restores the FULL island!
-    if (playbackTripIds !== null) {
-      setPlaybackTripIds(null);
-      growSound.playMaxFanfare();
-      showWhisper(`🏝️ 已一键恢复「${island.year} 岛」全部足迹模型！`, 3400);
+    if (introStage === "planting") {
+      // Clicking ↺ while already in planting mode either clears partial stamps back to 0, or if already 0 restores full island!
+      if (playbackTripIds && playbackTripIds.length > 0) {
+        setPlaybackTripIds([]);
+        growSound.playPop();
+        showWhisper(`🌱 已重置为空岛，换个签证种植顺序试试冲刺满级 MAX 吧！`, 3400);
+      } else {
+        setPlaybackTripIds(null);
+        setIntroStage("done");
+        growSound.playMaxFanfare();
+        showWhisper(`🏝️ 已直接展开「${island.year} 岛」完整形态！`, 3200);
+      }
       return;
     }
 
     growSound.playPop();
-    // Clear ALL placed 3D landmarks & upgrades cleanly back to the pure LV.0 deserted island!
     setPlaybackTripIds([]);
-    showWhisper(
-      `✨ ${island.year} 岛已清空为初始荒岛！点击「▶」自动重播，点底部 6 大地貌逐个重建，或再点「↺」恢复全岛~`,
-      5000
-    );
+    setIntroStage("planting");
   };
 
   // URL Hash Deep-Link (#2026/<tripId>): open directly to a shared landmark on initial load!
@@ -727,7 +834,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   };
 
   const handleSelectTripOnIsland = (tripId: string, biome: BiomeType) => {
-    if (introStage === "playing") return;
+    if (introStage !== "done") return;
+    setCompletionCard(null);
     stopStoryTour();
     growSound.playShutter();
     setSelectedBiome(biome);
@@ -763,6 +871,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   };
 
   const handleSelectBiomeOnIsland = (biome: BiomeType) => {
+    if (introStage !== "done") return;
+    setCompletionCard(null);
     stopStoryTour();
     growSound.playShutter();
     setSelectedBiome(biome);
@@ -775,51 +885,6 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
       const bm = getBiomeDisplayMeta(biome, island.archetype);
       showWhisper(`📸 ${bm.short}：${BIOMES[biome].storyLines[lv - 1]}`, 3800);
     }
-  };
-
-  const handleDockBiomeClick = (biome: BiomeType) => {
-    // In Manual Rebuild / Cleared mode (`playbackTripIds !== null`), clicking a biome builds all of that biome's trips!
-    if (playbackTripIds !== null) {
-      const fullState = computeAnnualIslandState(trips, island.year, undefined, null, archetypeOverride);
-      const biomeTrips = fullState.biomes[biome].trips;
-      if (biomeTrips.length === 0) {
-        setSelectedBiome(biome);
-        setPhotoOpen(true);
-        return;
-      }
-      const existingSet = new Set(playbackTripIds);
-      const unbuilt = biomeTrips.filter((t) => !existingSet.has(t.id));
-      if (unbuilt.length > 0) {
-        const nextIds = [...playbackTripIds, ...unbuilt.map((t) => t.id)];
-        const allBuilt = nextIds.length >= fullState.tripsOnIsland.length;
-        setPlaybackTripIds(allBuilt ? null : nextIds);
-        setSelectedBiome(biome);
-        setSelectedTripId(unbuilt[unbuilt.length - 1].id);
-        setPhotoOpen(false);
-        const bm = getBiomeDisplayMeta(biome, island.archetype);
-        if (allBuilt) {
-          growSound.playMaxFanfare();
-          showWhisper(`🎉 全部地貌已重建完成！点击任意 3D 模型查看旅行原图~`, 4000);
-        } else {
-          growSound.playLevelUp();
-          showWhisper(`🌱 已建造「${bm.icon} ${bm.short}」的 ${unbuilt.length} 座 3D 地标！继续点其他地貌或「↺」恢复全岛`, 3600);
-        }
-        return;
-      }
-    }
-
-    const hasTrips = island.biomes[biome].trips.length > 0;
-    if (!hasTrips) {
-      setSelectedBiome(biome);
-      setPhotoOpen(true);
-      return;
-    }
-
-    if (photoOpen && selectedBiome === biome) {
-      setPhotoOpen(false);
-      return;
-    }
-    handleSelectBiomeOnIsland(biome);
   };
 
   const handleTripCreated = (trip: FootprintTrip, allTrips: FootprintTrip[]) => {
@@ -1040,12 +1105,15 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               </button>
             </div>
 
-            {/* Utility Capsule (Progressive Disclosure: during intro only show audio controls; unlock 🎬/▶/↺/🧭/📷 after growth completes!) */}
+            {/* Utility Capsule (During planting: clean audio + auto-finish/reset helpers; After completion: full 🎬/✨/▶/↺/🧭/📷 tools!) */}
             <div className="flex items-center gap-0.5 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-0.5 sm:p-1 shadow-[0_3px_0_#2b1f16] text-[#2b1f16] shrink-0">
-              {introStage === "done" && (
+              {introStage === "done" ? (
                 <>
                   <button
-                    onClick={handleToggleStoryTour}
+                    onClick={() => {
+                      setCompletionCard(null);
+                      handleToggleStoryTour();
+                    }}
                     className={`p-1.5 rounded-xl transition ${
                       storyTourIdx !== null
                         ? "bg-[#9be632] text-[#2b1f16] border border-[#2b1f16]"
@@ -1058,20 +1126,27 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                     <Clapperboard className="w-3.5 h-3.5" />
                   </button>
                   <button
+                    onClick={handleCycleEnding}
+                    className={`p-1.5 rounded-xl text-xs leading-none transition ${
+                      activeEnding
+                        ? "bg-[#a78bfa] text-[#2b1f16] border border-[#2b1f16]"
+                        : "text-[#6d28d9] hover:bg-[#f3e8ff]"
+                    }`}
+                    title="切换/关闭年度隐藏彩蛋结局（UFO / 火箭 / 云鲸 / 热气球）"
+                  >
+                    {activeEnding ? SECRET_ENDING_META[activeEnding].icon : "✨"}
+                  </button>
+                  <button
                     onClick={() => handleAutoPlay(false)}
                     className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
-                    title="演示当年成长动画"
+                    title="自动演示成长动画"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                   </button>
                   <button
                     onClick={handleManualReset}
-                    className={`p-1.5 rounded-xl transition ${
-                      playbackTripIds !== null
-                        ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                        : "text-[#574232] hover:bg-[#f4eedd]"
-                    }`}
-                    title={playbackTripIds !== null ? "恢复全岛模型" : "清空重玩（变回初始荒岛）"}
+                    className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                    title="清空重玩（重新选择签证印章种岛！）"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
@@ -1096,7 +1171,26 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                     <Camera className="w-3.5 h-3.5" />
                   </button>
                 </>
-              )}
+              ) : introStage === "planting" ? (
+                <>
+                  <button
+                    onClick={() => handleAutoPlay(true)}
+                    className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
+                    title="自动种完剩余签证印章"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                  </button>
+                  {(playbackTripIds?.length ?? 0) > 0 && (
+                    <button
+                      onClick={handleManualReset}
+                      className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                      title="重置为空岛重新选择顺序"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </>
+              ) : null}
               <button
                 data-audio-control="true"
                 onClick={toggleBgm}
@@ -1642,7 +1736,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           </div>
         )}
 
-        {/* Top-Center Minimalist Growth Photo Card (Uploaded Photo + Title + Date · Location; 3D "UP!" floats beside upgraded buildings!) */}
+        {/* Top-Center Minimalist Growth Photo Card OR Completion Level Card OR Story Tour Pill OR Whisper */}
         {!dnaOpen && (
           growthBanner ? (
             <div className="self-center pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
@@ -1661,6 +1755,64 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                   <div className="mt-0.5 text-[10px] font-semibold text-[#6d5947] leading-tight truncate">
                     {growthBanner.date} · {growthBanner.location}
                   </div>
+                </div>
+              </div>
+            </div>
+          ) : completionCard && !photoOpen ? (
+            <div className="self-center pointer-events-auto animate-in fade-in zoom-in-95 duration-200 max-w-[calc(100vw-1.5rem)]">
+              <div className="rounded-3xl bg-[#fffef7] border-2 border-[#2b1f16] px-4 py-3 shadow-[0_5px_0_#2b1f16] text-center space-y-2 max-w-sm">
+                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#ffe44d] border border-[#2b1f16] text-xs font-mono font-black text-[#2b1f16]">
+                  <span>
+                    🏆 种岛完成 · LV.{completionCard.totalLevel}/{completionCard.maxLevel}
+                  </span>
+                  {completionCard.totalLevel >= completionCard.maxLevel && (
+                    <span className="px-1.5 rounded-full bg-[#9be632] border border-[#2b1f16] text-[10px]">
+                      MAX!
+                    </span>
+                  )}
+                </div>
+                <div className="text-sm font-extrabold text-[#2b1f16]">
+                  {completionCard.personalityIcon} {completionCard.personalityTitle}
+                  <span className="ml-1.5 text-amber-500">
+                    {"★".repeat(completionCard.starRating)}
+                  </span>
+                </div>
+                {completionCard.totalLevel < completionCard.maxLevel ? (
+                  <div className="text-[11px] text-[#6d5947] leading-snug">
+                    💡 秘诀：把单站秘境早一点种上岛，后续印章会持续滋养它们升满 LV.{completionCard.maxLevel} MAX！
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-[#2d5a08] font-bold leading-snug">
+                    ✨ 恭喜达成全岛满级大满贯！点击任意 3D 地标即可欣赏旅行原图~
+                  </div>
+                )}
+                <div className="flex items-center justify-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setCompletionCard(null)}
+                    className="px-3 py-1.5 rounded-xl bg-[#9be632] hover:bg-[#8cd61e] border-2 border-[#2b1f16] shadow-[0_2px_0_#2b1f16] text-xs font-extrabold text-[#2b1f16] transition"
+                  >
+                    🏝️ 自由探索小岛
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompletionCard(null);
+                      handleToggleStoryTour();
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#ffe44d] hover:bg-[#ffd61a] border-2 border-[#2b1f16] shadow-[0_2px_0_#2b1f16] text-xs font-extrabold text-[#2b1f16] transition"
+                  >
+                    🎬 故事导览
+                  </button>
+                  {completionCard.totalLevel < completionCard.maxLevel && (
+                    <button
+                      type="button"
+                      onClick={handleManualReset}
+                      className="px-2.5 py-1.5 rounded-xl bg-[#f4eedd] hover:bg-[#ebe1c9] border-2 border-[#2b1f16] text-xs font-bold text-[#2b1f16] transition"
+                    >
+                      ↺ 重玩
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1730,9 +1882,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         )}
       </div>
 
-      {/* 4. Responsive Crisp Photo Card (Desktop: top-right floating | Mobile: bottom-sheet drawer!) */}
+      {/* 4. Responsive Crisp Photo Card (Desktop: top-right floating | Mobile: clean bottom-3 drawer since cluttered bottom biome dock is gone!) */}
       {photoOpen && selectedBiome && (
-        <div className="fixed inset-x-2.5 bottom-[64px] sm:bottom-[72px] md:inset-x-auto md:bottom-auto md:right-4 md:top-16 z-30 pointer-events-auto animate-in fade-in duration-150">
+        <div className="fixed inset-x-2.5 bottom-3 sm:bottom-4 md:inset-x-auto md:bottom-auto md:right-4 md:top-16 z-30 pointer-events-auto animate-in fade-in duration-150">
           <TripPhotoPanel
             biome={selectedBiome}
             year={island.year}
@@ -1767,89 +1919,167 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         </div>
       )}
 
-      {/* 5. Bottom-Center Progressive 3-Act Bar:
-             Act 1 ("idle"): Single prominent EYEZMAZE CTA button on deserted island
-             Act 2 ("playing"): Clean live evolution counter pill (no skip button, uninterrupted show)
-             Act 3 ("done"): Full 6-Biome + ✨ Secret Ending tactile dock */}
-      <div className="fixed bottom-3 sm:bottom-4 inset-x-2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-20 flex justify-center pointer-events-none">
-        {introStage === "idle" ? (
-          <button
-            type="button"
-            onClick={handleStartIntro}
-            className="pointer-events-auto group inline-flex items-center gap-2 sm:gap-2.5 px-4 sm:px-6 py-2.5 sm:py-3.5 rounded-2xl bg-[#ffe44d] hover:bg-[#ffd61a] text-[#2b1f16] border-2 border-[#2b1f16] shadow-[0_5px_0_#2b1f16] active:translate-y-[3px] active:shadow-[0_2px_0_#2b1f16] transition font-extrabold text-[13px] sm:text-base whitespace-nowrap"
-          >
-            <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#2b1f16] text-[#ffe44d] group-hover:scale-110 transition-transform shrink-0">
-              <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-            </span>
-            <span>开启 {island.year} 足迹成长之旅</span>
-            <span className="px-2 py-0.5 rounded-full bg-[#fffef7] border border-[#2b1f16] text-[11px] sm:text-xs font-mono font-bold text-[#d9531e] shrink-0">
-              共 {fullYearTrips.length} 站
-            </span>
-          </button>
-        ) : introStage === "playing" ? (
-          <div className="pointer-events-none inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#fffef7]/95 border-2 border-[#2b1f16] text-xs font-extrabold text-[#2b1f16] shadow-[0_4px_0_#2b1f16] whitespace-nowrap">
-            <span className="inline-block w-2 h-2 rounded-full bg-[#8cd61e] animate-pulse" />
-            <span>
-              {island.diversity.eraIcon} {island.diversity.eraTitle}
-            </span>
-            <span className="text-[#c5b6a0]">·</span>
-            <span className="font-mono text-[#d9531e]">
-              {playbackTripIds?.length ?? 0}/{fullYearTrips.length} 站建造中...
-            </span>
-          </div>
-        ) : (
-          <div className="pointer-events-auto flex items-center gap-0.5 sm:gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl px-1.5 py-1 sm:px-2 sm:py-1.5 shadow-[0_4px_0_#2b1f16] whitespace-nowrap max-w-full overflow-x-auto animate-in fade-in slide-in-from-bottom-2 duration-300">
-            {/* 6 Biomes (Global Travel Archetypes + Island-Themed World Aliases!) */}
-            {BIOME_ORDER.map((b) => {
-              const meta = getBiomeDisplayMeta(b, island.archetype);
-              const state = island.biomes[b];
-              const isSel = photoOpen && selectedBiome === b;
-              const lv = state.level;
-              return (
-                <button
-                  key={b}
-                  onClick={() => handleDockBiomeClick(b)}
-                  className={`relative inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 active:translate-y-[1px] ${
-                    isSel
-                      ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                      : lv > 0
-                      ? "text-[#2b1f16] hover:bg-[#f4eedd]"
-                      : "text-[#9c8c7a] hover:text-[#2b1f16] hover:bg-[#f4eedd]"
-                  }`}
-                  title={`${meta.label} (${lv === 3 ? "MAX" : `LV.${lv}`}) — 点击看照片`}
-                >
-                  <span className="text-sm leading-none">{meta.icon}</span>
-                  <span className="hidden md:inline">{meta.short}</span>
-                  {lv > 0 && (
-                    <span
-                      className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full border border-[#2b1f16] ${
-                        lv === 3 ? "bg-[#ffe44d]" : "bg-[#8cd61e]"
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
+      {/* 5. Authentic EYEZMAZE GROW Island Interactive Visa-Stamp Deck + Live Upgrade Level Status Bar
+             (Active ONLY during gameplay; once planted -> 100% clutter-free Completed Island with ZERO bottom biome dock!) */}
+      {introStage === "planting" && fullYearTrips.length > 0 && (() => {
+        const plantedSet = new Set(playbackTripIds ?? []);
+        const plantedCount = plantedSet.size;
+        const mid = Math.ceil(fullYearTrips.length / 2);
+        const leftStamps = fullYearTrips.slice(0, mid);
+        const rightStamps = fullYearTrips.slice(mid);
+        const mobileSortedStamps = [
+          ...fullYearTrips.filter((t) => !plantedSet.has(t.id)),
+          ...fullYearTrips.filter((t) => plantedSet.has(t.id)),
+        ];
 
-            {/* On-Demand Secret Ending Cycler */}
-            <div className="w-[2px] h-5 bg-[#e3d7c1] mx-0.5 sm:mx-1 shrink-0" />
+        const renderVisaStampCard = (tr: FootprintTrip, compact = false) => {
+          const isPlanted = plantedSet.has(tr.id);
+          const bm = getBiomeDisplayMeta(tr.biome, island.archetype);
+          const thumb = tr.photos?.[0]?.url ? withBasePath(tr.photos[0].url) : null;
+          const shortTitle = tr.title.includes("·")
+            ? tr.title.split("·").pop()!.trim()
+            : tr.title;
+          return (
             <button
-              onClick={handleCycleEnding}
-              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold transition shrink-0 ${
-                activeEnding
-                  ? "bg-[#a78bfa] text-[#2b1f16] border border-[#2b1f16]"
-                  : "text-[#574232] hover:bg-[#f4eedd]"
+              key={tr.id}
+              type="button"
+              disabled={isPlanted}
+              onClick={() => handlePlantVisaStamp(tr)}
+              className={`group relative flex items-center gap-2 text-left rounded-2xl border-2 p-1.5 transition ${
+                compact ? "w-[152px] shrink-0" : "w-full"
+              } ${
+                isPlanted
+                  ? "bg-[#efe8d8]/80 border-[#9c8c78] opacity-60 cursor-default"
+                  : "bg-[#fffef7] hover:bg-[#fff9dc] border-[#2b1f16] shadow-[0_3px_0_#2b1f16] hover:-translate-y-0.5 active:translate-y-[2px] active:shadow-none cursor-pointer"
               }`}
-              title="点击切换/关闭年度彩蛋结局（UFO / 火箭 / 云鲸 / 热气球）"
+              title={isPlanted ? `已种下：${tr.title}` : `点击盖章种上小岛：${tr.title} (${tr.date})`}
             >
-              <span>{activeEnding ? SECRET_ENDING_META[activeEnding].icon : "✨"}</span>
-              <span className="hidden sm:inline">
-                {activeEnding ? SECRET_ENDING_META[activeEnding].title.slice(0, 4) : "彩蛋"}
-              </span>
+              {thumb ? (
+                <img
+                  src={thumb}
+                  alt={tr.title}
+                  className={`${
+                    compact ? "w-9 h-9" : "w-10 h-10"
+                  } rounded-xl object-cover border border-[#2b1f16]/30 shrink-0`}
+                />
+              ) : (
+                <div
+                  className={`${
+                    compact ? "w-9 h-9" : "w-10 h-10"
+                  } rounded-xl bg-[#f4eedd] border border-[#2b1f16]/25 flex items-center justify-center text-base shrink-0`}
+                >
+                  {bm.icon}
+                </div>
+              )}
+              <div className="min-w-0 flex-1 pr-0.5">
+                <div className="flex items-center justify-between gap-1 text-[9px] font-mono font-extrabold text-[#7c6651]">
+                  <span>🛂 {tr.date}</span>
+                  <span>{bm.icon}</span>
+                </div>
+                <div className="text-[11px] font-extrabold text-[#2b1f16] truncate mt-0.5">
+                  {shortTitle}
+                </div>
+                <div className="text-[9px] font-bold text-[#8a6d4d] truncate">
+                  {isPlanted ? "✓ 已盖章种入" : `促进${bm.short.slice(0, 2)}成长`}
+                </div>
+              </div>
+              {isPlanted && (
+                <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-[#9be632] border border-[#2b1f16] text-[9px] font-black text-[#2b1f16]">
+                  ✓
+                </span>
+              )}
             </button>
-          </div>
-        )}
-      </div>
+          );
+        };
+
+        return (
+          <>
+            {/* Desktop Left & Right Flanking GROW Visa-Stamp Columns (leaves 100% of center island wide open!) */}
+            <div className="hidden lg:flex fixed left-4 top-20 z-20 flex-col gap-2 w-[196px] pointer-events-auto">
+              <div className="px-2.5 py-1 rounded-xl bg-[#ffe44d] border-2 border-[#2b1f16] shadow-[0_2px_0_#2b1f16] text-[11px] font-extrabold text-[#2b1f16] flex items-center justify-between">
+                <span>🛂 签证印章册</span>
+                <span className="font-mono">
+                  {plantedCount}/{fullYearTrips.length}
+                </span>
+              </div>
+              {leftStamps.map((tr) => renderVisaStampCard(tr, false))}
+            </div>
+
+            <div className="hidden lg:flex fixed right-4 top-20 z-20 flex-col gap-2 w-[196px] pointer-events-auto">
+              <div className="px-2.5 py-1 rounded-xl bg-[#fffef7] border-2 border-[#2b1f16] shadow-[0_2px_0_#2b1f16] text-[11px] font-extrabold text-[#574232] text-center">
+                🌱 任选顺序点击种岛
+              </div>
+              {rightStamps.map((tr) => renderVisaStampCard(tr, false))}
+            </div>
+
+            {/* Mobile/Tablet Swipeable Visa-Stamp Deck (unplanted stamps automatically stay at the front, scrollbar hidden!) */}
+            <div className="flex lg:hidden fixed bottom-[54px] inset-x-2.5 z-20 flex-col gap-1 pointer-events-none">
+              <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto py-1 px-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {mobileSortedStamps.map((tr) => renderVisaStampCard(tr, true))}
+              </div>
+            </div>
+          </>
+        );
+      })()}
+
+      {/* Live GROW Upgrade Level Status Bar (Visible ONLY while planting/playing; vanishes on completed island!) */}
+      {introStage !== "done" && (
+        <div className="fixed bottom-2.5 sm:bottom-3.5 inset-x-2.5 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-20 flex justify-center pointer-events-none">
+          {(playbackTripIds?.length ?? 0) === 0 ? (
+            <div className="pointer-events-none px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl bg-[#fffef7]/95 border-2 border-[#2b1f16] shadow-[0_3px_0_#2b1f16] text-[11px] sm:text-xs font-extrabold text-[#2b1f16] text-center">
+              🛂 点选「旅行签证印章」种下足迹，触发岛屿连锁升级！（0/{fullYearTrips.length}）
+            </div>
+          ) : (
+            <div className="pointer-events-none flex items-center gap-1 sm:gap-1.5 bg-[#fffef7]/95 border-2 border-[#2b1f16] rounded-2xl px-2.5 py-1.5 shadow-[0_4px_0_#2b1f16] max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {BIOME_ORDER.filter((b) => island.biomes[b].level > 0).map((b) => {
+                const lv = island.biomes[b].level;
+                const bm = getBiomeDisplayMeta(b, island.archetype);
+                const isFlashing = flashingBiomes.includes(b);
+                return (
+                  <div
+                    key={b}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border transition-all duration-200 shrink-0 ${
+                      isFlashing
+                        ? "bg-[#ffe44d] border-[#2b1f16] scale-105 shadow-[0_2px_0_#2b1f16]"
+                        : lv === 3
+                        ? "bg-[#fff9dc] border-[#2b1f16]/50"
+                        : "bg-[#f8f3e6] border-[#d8cbb4]"
+                    }`}
+                  >
+                    <span className="text-xs leading-none">{bm.icon}</span>
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3].map((pip) => (
+                        <span
+                          key={pip}
+                          className={`w-1.5 h-2.5 rounded-[2px] border border-[#2b1f16]/60 ${
+                            pip <= lv
+                              ? lv === 3
+                                ? "bg-[#f59e0b]"
+                                : "bg-[#84cc16]"
+                              : "bg-white/80"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span
+                      className={`text-[10px] font-mono font-black ${
+                        lv === 3 ? "text-[#d9531e]" : "text-[#2b1f16]"
+                      }`}
+                    >
+                      {lv === 3 ? "MAX" : `L${lv}`}
+                    </span>
+                  </div>
+                );
+              })}
+
+              <div className="w-[1.5px] h-4 bg-[#dfd3bc] mx-0.5 shrink-0" />
+              <span className="text-[11px] font-mono font-extrabold text-[#d9531e] px-1 shrink-0">
+                {playbackTripIds?.length ?? 0}/{fullYearTrips.length}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 6. Apple Photos Importer Modal (Local Studio Edition only — completely tree-shaken out of Public Showcase builds) */}
       {!IS_PUBLIC_MODE && ApplePhotosImporter && importerOpen && (

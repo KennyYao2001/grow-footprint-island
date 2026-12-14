@@ -206,10 +206,17 @@ export function computeAnnualIslandState(
     return d !== 0 ? d : a.createdAt - b.createdAt;
   });
 
-  // During chronological playback, reveal strictly the trips built so far in travel-date order!
+  // Preserve player's exact planting sequence (`visibleTripIds`) for authentic GROW Island turn-by-turn synergy!
   const visibleSet = visibleTripIds ? new Set(visibleTripIds) : null;
   const tripsOnIsland = visibleSet
     ? allYearTrips.filter((t) => visibleSet.has(t.id))
+    : allYearTrips;
+
+  const tripById = new Map(allYearTrips.map((t) => [t.id, t] as const));
+  const orderedPlantedTrips: FootprintTrip[] = visibleTripIds
+    ? visibleTripIds
+        .map((id) => tripById.get(id))
+        .filter((t): t is FootprintTrip => Boolean(t))
     : allYearTrips;
 
   const archetype = archetypeOverride || getArchetypeForYear(year);
@@ -227,11 +234,21 @@ export function computeAnnualIslandState(
     if (grouped[trip.biome]) grouped[trip.biome].push(trip);
   }
 
-  const revealedOrder: BiomeType[] =
-    activeBiomesOrder ?? BIOME_ORDER.filter((b) => grouped[b].length > 0);
-  const revealedCount = revealedOrder.length;
+  // Track the exact turn index when each biome was FIRST planted by the player
+  const firstTurnByBiome: Partial<Record<BiomeType, number>> = {};
+  orderedPlantedTrips.forEach((tr, turnIdx) => {
+    if (firstTurnByBiome[tr.biome] === undefined) {
+      firstTurnByBiome[tr.biome] = turnIdx;
+    }
+  });
 
-  // Logical ecological/cultural partners for intuitive GROW synergy
+  const revealedOrder: BiomeType[] =
+    activeBiomesOrder ??
+    [...BIOME_ORDER]
+      .filter((b) => grouped[b].length > 0)
+      .sort((a, b) => (firstTurnByBiome[a] ?? 999) - (firstTurnByBiome[b] ?? 999));
+
+  // Logical ecological/cultural partners for intuitive GROW Island chain-reaction leveling!
   const LOGICAL_PARTNERS: Record<BiomeType, [BiomeType, BiomeType]> = {
     mountain: ["forest", "wonder"],   // 雪山融水养林谷 / 高海拔助观星
     forest: ["mountain", "coast"],    // 山水相连 / 生态海湾
@@ -252,23 +269,33 @@ export function computeAnnualIslandState(
       continue;
     }
 
-    // Balanced 1-to-12 Trip Progression Curve (prevents 6-trip instant MAX!):
-    // - 1 trip: LV.1 (upgrades to LV.2 ONLY when BOTH logical partners are also unlocked — never straight to LV.3!)
-    // - 2 trips: LV.2 (upgrades to LV.3 MAX when at least 1 logical partner is unlocked!)
-    // - 3+ trips: LV.3 MAX
+    // Authentic EYEZMAZE GROW Island Turn-Based Synergy Curve:
+    // - Planting a stamp awakens its biome at LV.1 (1.0 base growth).
+    // - Additional stamps in the same biome add +1.0 each.
+    // - Every SUBSEQUENT stamp planted on later turns nourishes already-planted biomes:
+    //   +0.65 growth when a logical partner biome is planted after `b`, +0.25 natural turn aging otherwise!
+    // - Early-planted seeds have turns to mature all the way to LV.3 MAX (LV.18/18 perfect game!),
+    //   while seeds planted on the very last turn stay LV.1-LV.2 — genuine GROW puzzle replayability!
     const [p1, p2] = LOGICAL_PARTNERS[b];
     const partnerCount = (revealedSet.has(p1) ? 1 : 0) + (revealedSet.has(p2) ? 1 : 0);
-    let level: 1 | 2 | 3 = 1;
-    if (bTrips.length >= 3) {
-      level = 3;
-    } else if (bTrips.length === 2) {
-      level = partnerCount >= 1 ? 3 : 2;
-    } else {
-      level = partnerCount >= 2 ? 2 : 1;
+    const firstTurn = firstTurnByBiome[b] ?? 0;
+    let turnSynergy = 0;
+    for (let ti = firstTurn + 1; ti < orderedPlantedTrips.length; ti++) {
+      const laterBiome = orderedPlantedTrips[ti].biome;
+      if (laterBiome === b) continue;
+      if (laterBiome === p1 || laterBiome === p2) {
+        turnSynergy += 0.65;
+      } else {
+        turnSynergy += 0.25;
+      }
     }
-    const extraCount = Math.max(0, bTrips.length - 1);
 
-    biomes[b] = { biome: b, level, extraCount, trips: bTrips };
+    const ownExtra = Math.max(0, bTrips.length - 1);
+    const growthPoints = 1.0 + ownExtra * 1.0 + turnSynergy + partnerCount * 0.35;
+    const level: 1 | 2 | 3 =
+      growthPoints >= 2.85 ? 3 : growthPoints >= 1.85 ? 2 : 1;
+
+    biomes[b] = { biome: b, level, extraCount: ownExtra, trips: bTrips };
   }
 
   const activeCount = BIOME_ORDER.filter((b) => biomes[b].level > 0).length;
