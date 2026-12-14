@@ -4,18 +4,15 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   ARCHETYPE_META,
-  ARCHETYPE_ORDER,
   BIOMES,
   BIOME_ORDER,
   BiomeType,
-  COMBO_META,
   ComboId,
   FootprintTrip,
   getBiomeDisplayMeta,
   IslandArchetype,
   SECRET_ENDING_META,
   SecretEndingId,
-  TRAIT_META,
 } from "@/types/footprint";
 import { computeAnnualIslandState, extractYear, getArchetypeForYear, TrainTier } from "@/lib/islandEngine";
 import { growSound } from "@/lib/soundFx";
@@ -35,6 +32,7 @@ import {
   Play,
   Clapperboard,
   ChevronRight,
+  ChevronLeft,
   RotateCcw,
   Plus,
   Volume2,
@@ -46,7 +44,7 @@ import {
   Compass,
   Camera,
   ChevronDown,
-  Star,
+  LayoutGrid,
   Wand2,
   X,
   Trash2,
@@ -117,7 +115,9 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
   const [archetypeOverride, setArchetypeOverride] = useState<IslandArchetype | null>(null);
   const [trainTierOverride, setTrainTierOverride] = useState<TrainTier | null>(null);
   const [dnaOpen, setDnaOpen] = useState(false);
-  const [dnaTab, setDnaTab] = useState<"dna" | "recipes" | "passport">("dna");
+  const [galleryMode, setGalleryMode] = useState(false);
+  const [galleryPhotoIndexByTrip, setGalleryPhotoIndexByTrip] = useState<Record<string, number>>({});
+  const [galleryLightboxIdx, setGalleryLightboxIdx] = useState<number | null>(null);
   const [confirmStampDeleteId, setConfirmStampDeleteId] = useState<string | null>(null);
   const [resetCamTrigger, setResetCamTrigger] = useState(0);
 
@@ -262,12 +262,34 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     };
   }, [island.year, fullYearTrips]);
 
-  // Keyboard shortcuts: 1-6 select biomes, Space replay, R smooth camera reset, Esc close panels
+  // Flattened chronological gallery photo list for Lightbox prev/next navigation in Gallery Mode
+  const flatGalleryPhotos = useMemo(
+    () =>
+      fullYearTrips.flatMap((tr) =>
+        (tr.photos || []).map((ph, pIdx) => ({
+          trip: tr,
+          photo: ph,
+          photoIdx: pIdx,
+          photoCount: tr.photos.length,
+        }))
+      ),
+    [fullYearTrips]
+  );
+
+  // Keyboard shortcuts: ArrowLeft/Right in gallery lightbox, Space replay, R smooth camera reset, Esc close panels
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "Escape") {
+        if (galleryLightboxIdx !== null) {
+          setGalleryLightboxIdx(null);
+          return;
+        }
+        if (galleryMode) {
+          setGalleryMode(false);
+          return;
+        }
         setPhotoOpen(false);
         setDnaOpen(false);
         setImporterOpen(false);
@@ -275,7 +297,21 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         setCompletionCard(null);
         return;
       }
-      if (importerOpen || postcardUrl) return;
+      if (galleryLightboxIdx !== null && flatGalleryPhotos.length > 0) {
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          setGalleryLightboxIdx(
+            (galleryLightboxIdx - 1 + flatGalleryPhotos.length) % flatGalleryPhotos.length
+          );
+          return;
+        }
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          setGalleryLightboxIdx((galleryLightboxIdx + 1) % flatGalleryPhotos.length);
+          return;
+        }
+      }
+      if (importerOpen || postcardUrl || galleryMode) return;
 
       if (e.key === "r" || e.key === "R") {
         setResetCamTrigger((n) => n + 1);
@@ -370,6 +406,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setActiveEnding(null);
     setArchetypeOverride(null);
     setPhotoOpen(false);
+    setGalleryLightboxIdx(null);
     setSelectedBiome(null);
     setSelectedTripId(null);
     setSelectedYear(year);
@@ -379,35 +416,16 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     const archName = ARCHETYPE_META[nextIsland.archetype].name;
     setCompletionCard(null);
     if (introStage !== "done" && nextIsland.tripsOnIsland.length > 0) {
+      setGalleryMode(false);
       setIntroStage("planting");
       setPlaybackTripIds([]);
       showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点选旅行签证印章开始种岛吧！`, 3800);
     } else {
       setIntroStage("done");
       setPlaybackTripIds(null);
-      showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点击任意 3D 模型即可查看旅行原图`);
-    }
-  };
-
-  const handleSelectArchetype = (arch: IslandArchetype | null) => {
-    setArchetypeOverride(arch);
-    growSound.playPop();
-    if (arch) {
-      showWhisper(`${ARCHETYPE_META[arch].icon} 已切换岛屿世界为「${ARCHETYPE_META[arch].name}」`, 3600);
-    } else {
-      showWhisper("🏝️ 已恢复按年份自动切换专属岛屿地貌", 3200);
-    }
-  };
-
-  const handleToggleCombo = (cid: ComboId) => {
-    if (activeCombo === cid) {
-      setActiveCombo(null);
-      growSound.playPop();
-      showWhisper(`✨ 已收起「${COMBO_META[cid].name}」，小岛恢复清爽模式`, 2600);
-    } else {
-      setActiveCombo(cid);
-      growSound.playLevelUp();
-      showWhisper(`${COMBO_META[cid].icon} ${COMBO_META[cid].story}`, 5200);
+      if (!galleryMode) {
+        showWhisper(`🏝️ 已切换至「${year} 岛 · ${archName}」，点击任意 3D 模型即可查看旅行原图`);
+      }
     }
   };
 
@@ -589,6 +607,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setTrainTierOverride(null);
     setPhotoOpen(false);
     setDnaOpen(false);
+    setGalleryMode(false);
+    setGalleryLightboxIdx(null);
     setPlaybackOrder(null);
 
     didAutoStartBgmRef.current = true;
@@ -710,6 +730,8 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
     setTrainTierOverride(null);
     setPhotoOpen(false);
     setDnaOpen(false);
+    setGalleryMode(false);
+    setGalleryLightboxIdx(null);
     setPlaybackOrder(null);
     setSelectedBiome(null);
     setSelectedTripId(null);
@@ -1000,10 +1022,11 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
         />
       </div>
 
-      {/* 2 & 3. Unified Responsive EYEZMAZE Top HUD (Mobile: clean 2-row non-overlapping header | Desktop: left/right single row!) */}
+      {/* 2 & 3. Unified Responsive EYEZMAZE Top HUD (Hidden while in Translucent Minimalist Gallery Mode!) */}
+      {!galleryMode && (
       <div className="fixed top-2.5 inset-x-2.5 sm:top-4 sm:inset-x-4 z-20 flex flex-col gap-1.5 sm:gap-2 pointer-events-none">
         <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-1.5 md:gap-2">
-          {/* Left Capsule Group: Year Switcher + Island DNA / Level Pill */}
+          {/* Left Capsule Group: Year Switcher + Simple Level & Stamps Pill */}
           <div className="flex items-center justify-between md:justify-start gap-1.5 sm:gap-2 pointer-events-auto min-w-0">
             <div className="flex items-center gap-0.5 sm:gap-1 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-0.5 sm:p-1 shadow-[0_3px_0_#2b1f16] overflow-x-auto max-w-[54vw] sm:max-w-none">
               <span className="pl-1.5 pr-0.5 text-sm shrink-0" title="足迹成长岛">
@@ -1028,30 +1051,32 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               })}
             </div>
 
-            {/* Clickable Island DNA & 8-Terrain Switcher Pill (live read-only level counter during intro) */}
+            {/* Simple Clickable Island Level & Stamps Pill */}
             {introStage === "done" ? (
               <button
                 onClick={() => {
                   setDnaOpen((v) => !v);
                   growSound.playPop();
                 }}
-                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition shrink-0 ${
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-2xl border-2 border-[#2b1f16] text-[11px] sm:text-xs font-bold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition shrink-0 ${
                   dnaOpen
                     ? "bg-[#ffe44d] text-[#2b1f16]"
                     : "bg-[#fffef7] hover:bg-[#fff9dc] text-[#2b1f16]"
                 }`}
-                title="查看岛屿多样性星级、风貌DNA & 切换 8 种 3D 地形"
+                title="查看小岛等级与旅行印章"
               >
-                <span className="sm:hidden text-amber-500 font-extrabold">
-                  ★{island.diversity.starRating}
-                </span>
-                <span className="hidden sm:inline text-amber-500 font-bold tracking-tight">
-                  {"★".repeat(island.diversity.starRating)}
-                </span>
-                <span className="hidden lg:inline">{archInfo.name}</span>
-                <span className="text-[#c5b6a0]">·</span>
                 <span className="font-mono font-extrabold text-[#d9531e]">
                   LV.{island.totalLevel}/{island.maxLevel}
+                </span>
+                {island.totalLevel >= island.maxLevel && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#9be632] border border-[#2b1f16] text-[9px] font-mono font-black text-[#2b1f16] leading-tight">
+                    MAX
+                  </span>
+                )}
+                <span className="text-[#c5b6a0]">·</span>
+                <span className="inline-flex items-center gap-0.5 text-[#574232]">
+                  <span>🛂</span>
+                  <span className="font-mono font-extrabold">{fullYearTrips.length}</span>
                 </span>
                 <ChevronDown className={`w-3.5 h-3.5 transition-transform ${dnaOpen ? "rotate-180" : ""}`} />
               </button>
@@ -1061,9 +1086,6 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                   levelFlash ? "bg-[#ffe44d] scale-105" : "bg-[#fffef7]"
                 }`}
               >
-                <span>{island.diversity.eraIcon}</span>
-                <span className="hidden sm:inline">{island.diversity.eraTitle}</span>
-                <span className="text-[#c5b6a0]">·</span>
                 <span className="font-mono font-extrabold text-[#d9531e]">
                   LV.{island.totalLevel}/{island.maxLevel}
                 </span>
@@ -1071,13 +1093,33 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
             )}
           </div>
 
-          {/* Right Capsule Group: Sky Switcher + Utility Controls + Local Studio Import */}
-          <div className="flex items-center justify-between md:justify-end gap-1.5 sm:gap-2 pointer-events-auto">
+          {/* Right Capsule Group: Gallery Mode Toggle (in exploration) + Sky Switcher + Utility Controls + Local Studio Import */}
+          <div className="flex items-center justify-between md:justify-end gap-1 sm:gap-2 pointer-events-auto">
+            {/* Dedicated Minimalist Gallery Mode Toggle Button in Exploration Page */}
+            {introStage === "done" && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopStoryTour();
+                  setCompletionCard(null);
+                  setDnaOpen(false);
+                  setPhotoOpen(false);
+                  setGalleryMode(true);
+                  growSound.playPop();
+                }}
+                className="inline-flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-2xl bg-[#fffef7] hover:bg-[#fff9dc] text-[#2b1f16] border-2 border-[#2b1f16] text-[11px] sm:text-xs font-extrabold shadow-[0_3px_0_#2b1f16] active:translate-y-[2px] active:shadow-none transition shrink-0"
+                title="切换为淡淡半透明的简洁画廊模式"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-[#574232]" />
+                <span>画廊</span>
+              </button>
+            )}
+
             {/* Sky Switcher */}
             <div className="flex items-center gap-0.5 bg-[#fffef7] border-2 border-[#2b1f16] rounded-2xl p-0.5 sm:p-1 shadow-[0_3px_0_#2b1f16] shrink-0">
               <button
                 onClick={() => setSkyOverride("day")}
-                className={`p-1.5 rounded-xl transition ${
+                className={`p-1 sm:p-1.5 rounded-xl transition ${
                   skyOverride === "day"
                     ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
                     : "text-[#6d5947] hover:bg-[#f4eedd]"
@@ -1088,7 +1130,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               </button>
               <button
                 onClick={() => setSkyOverride("sunset")}
-                className={`p-1.5 rounded-xl transition ${
+                className={`p-1 sm:p-1.5 rounded-xl transition ${
                   skyOverride === "sunset"
                     ? "bg-[#ff9f43] text-[#2b1f16] border border-[#2b1f16]"
                     : "text-[#6d5947] hover:bg-[#f4eedd]"
@@ -1099,7 +1141,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               </button>
               <button
                 onClick={() => setSkyOverride("aurora")}
-                className={`p-1.5 rounded-xl transition ${
+                className={`p-1 sm:p-1.5 rounded-xl transition ${
                   skyOverride === "aurora"
                     ? "bg-[#34d399] text-[#2b1f16] border border-[#2b1f16]"
                     : "text-[#6d5947] hover:bg-[#f4eedd]"
@@ -1119,7 +1161,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                       setCompletionCard(null);
                       handleToggleStoryTour();
                     }}
-                    className={`p-1.5 rounded-xl transition ${
+                    className={`p-1 sm:p-1.5 rounded-xl transition ${
                       storyTourIdx !== null
                         ? "bg-[#9be632] text-[#2b1f16] border border-[#2b1f16]"
                         : justUnlocked
@@ -1132,7 +1174,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                   </button>
                   <button
                     onClick={handleCycleEnding}
-                    className={`p-1.5 rounded-xl text-xs leading-none transition ${
+                    className={`p-1 sm:p-1.5 rounded-xl text-xs leading-none transition ${
                       activeEnding
                         ? "bg-[#a78bfa] text-[#2b1f16] border border-[#2b1f16]"
                         : "text-[#6d28d9] hover:bg-[#f3e8ff]"
@@ -1147,21 +1189,21 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                   </button>
                   <button
                     onClick={() => handleAutoPlay(false)}
-                    className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
+                    className="p-1 sm:p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
                     title="自动演示成长动画"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
                   </button>
                   <button
                     onClick={handleManualReset}
-                    className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                    className="p-1 sm:p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
                     title="清空重玩（重新选择签证印章种岛！）"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={() => setResetCamTrigger((n) => n + 1)}
-                    className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                    className="p-1 sm:p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
                     title="重置 3D 视角"
                   >
                     <Compass className="w-3.5 h-3.5" />
@@ -1174,7 +1216,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                         setPostcardUrl(snap);
                       }
                     }}
-                    className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                    className="p-1 sm:p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
                     title="拍一张年度成长岛明信片 PNG"
                   >
                     <Camera className="w-3.5 h-3.5" />
@@ -1184,7 +1226,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                 <>
                   <button
                     onClick={() => handleAutoPlay(true)}
-                    className="p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
+                    className="p-1 sm:p-1.5 rounded-xl text-[#d97706] hover:bg-[#fff5cc] transition"
                     title="自动种完剩余签证印章"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
@@ -1192,7 +1234,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                   {(playbackTripIds?.length ?? 0) > 0 && (
                     <button
                       onClick={handleManualReset}
-                      className="p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
+                      className="p-1 sm:p-1.5 rounded-xl text-[#574232] hover:bg-[#f4eedd] transition"
                       title="重置为空岛重新选择顺序"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -1203,7 +1245,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               <button
                 data-audio-control="true"
                 onClick={toggleBgm}
-                className={`p-1.5 rounded-xl transition ${
+                className={`p-1 sm:p-1.5 rounded-xl transition ${
                   bgmActive && soundOn
                     ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
                     : "text-[#574232] hover:bg-[#f4eedd] opacity-60"
@@ -1219,7 +1261,7 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               <button
                 data-audio-control="true"
                 onClick={toggleSound}
-                className={`p-1.5 rounded-xl transition ${
+                className={`p-1 sm:p-1.5 rounded-xl transition ${
                   soundOn
                     ? "text-[#2b1f16] hover:bg-[#f4eedd]"
                     : "bg-rose-100 text-rose-700 border border-rose-300"
@@ -1247,54 +1289,23 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           </div>
         </div>
 
-        {/* Classic EYEZMAZE Cream & Ink Island DNA + Secret Recipes Codex + Travel Passport Stamp Book */}
+        {/* Clean & Simple Island Level + Travel Stamps Panel (Replaced complex 3-tab DNA / Recipes / Terrain Codex!) */}
         {dnaOpen && (
-          <div className="pointer-events-auto w-full sm:w-[372px] max-h-[calc(100dvh-10.5rem)] md:max-h-[calc(100vh-5.5rem)] overflow-y-auto rounded-3xl bg-[#fffef7] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_6px_0_#2b1f16] p-3.5 sm:p-4 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
-            {/* Compact 3-Tab Header: Island DNA vs. Secret Recipes vs. Travel Passport Stamp Book */}
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="inline-flex items-center gap-0.5 bg-[#f4eedd] p-1 rounded-2xl border border-[#dfd3bc]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDnaTab("dna");
-                    growSound.playPop();
-                  }}
-                  className={`px-2 py-1 rounded-xl text-[11px] font-extrabold transition ${
-                    dnaTab === "dna"
-                      ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                      : "text-[#6d5947] hover:text-[#2b1f16]"
-                  }`}
-                >
-                  🏝️ 岛屿DNA
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDnaTab("recipes");
-                    growSound.playPop();
-                  }}
-                  className={`px-2 py-1 rounded-xl text-[11px] font-extrabold transition ${
-                    dnaTab === "recipes"
-                      ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                      : "text-[#6d5947] hover:text-[#2b1f16]"
-                  }`}
-                >
-                  🧩 配方 ({island.diversity.recipes.filter((r) => r.unlocked).length}/{island.diversity.recipes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDnaTab("passport");
-                    growSound.playPop();
-                  }}
-                  className={`px-2 py-1 rounded-xl text-[11px] font-extrabold transition ${
-                    dnaTab === "passport"
-                      ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16]"
-                      : "text-[#6d5947] hover:text-[#2b1f16]"
-                  }`}
-                >
-                  🛂 印章 ({trips.length})
-                </button>
+          <div className="pointer-events-auto w-full sm:w-[348px] max-h-[calc(100dvh-9.5rem)] md:max-h-[calc(100vh-5.5rem)] overflow-y-auto rounded-3xl bg-[#fffef7] border-2 border-[#2b1f16] text-[#2b1f16] shadow-[0_6px_0_#2b1f16] p-3.5 space-y-3 animate-in fade-in slide-in-from-top-2 duration-150">
+            {/* 1. Simple Level Summary Header */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-extrabold text-[#2b1f16]">
+                  🏝️ {island.year} 岛等级
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#ffe44d] border border-[#2b1f16] text-[11px] font-mono font-black text-[#2b1f16]">
+                  LV.{island.totalLevel}/{island.maxLevel}
+                </span>
+                {island.totalLevel >= island.maxLevel && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#9be632] border border-[#2b1f16] text-[10px] font-mono font-black text-[#2b1f16]">
+                    MAX
+                  </span>
+                )}
               </div>
               <button
                 onClick={() => setDnaOpen(false)}
@@ -1305,443 +1316,125 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
               </button>
             </div>
 
-            {dnaTab === "recipes" ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between bg-[#f8f3e6] rounded-2xl px-3 py-2 border border-dashed border-[#c7b392]">
-                  <div>
-                    <div className="text-xs font-extrabold text-[#2b1f16]">
-                      🧩 EYEZMAZE 隐藏配方图鉴
-                    </div>
-                    <div className="text-[10px] text-[#6d5947] mt-0.5">
-                      点亮不同组合解锁专属称谓、烟火与岛屿 3D 装饰
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full bg-[#ffe44d] border border-[#2b1f16] text-[10px] font-mono font-extrabold shrink-0">
-                    {island.diversity.recipes.filter((r) => r.unlocked).length}/{island.diversity.recipes.length}
-                  </span>
-                </div>
-
-                <div className="space-y-1.5 max-h-[350px] overflow-y-auto pr-0.5">
-                  {island.diversity.recipes.map((recipe) => (
-                    <div
-                      key={recipe.id}
-                      className={`rounded-2xl p-2.5 border-2 transition ${
-                        recipe.unlocked
-                          ? "bg-gradient-to-r from-[#fff9dc] to-[#fffef7] border-[#2b1f16] shadow-[0_2px_0_#2b1f16]"
-                          : "bg-[#f8f5ec] border-dashed border-[#cfc2ab] text-[#6d5947]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-sm shrink-0">
-                            {recipe.unlocked ? recipe.icon : "🔒"}
-                          </span>
-                          <span
-                            className={`text-xs font-extrabold truncate ${
-                              recipe.unlocked ? "text-[#2b1f16]" : "text-[#7a6855]"
-                            }`}
-                          >
-                            {recipe.unlocked ? recipe.name : "??? 神秘配方"}
-                          </span>
-                        </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold shrink-0 border ${
-                            recipe.unlocked
-                              ? "bg-[#9be632] text-[#1c3405] border-[#2b1f16]"
-                              : "bg-white text-[#7a6855] border-[#d3c5ad]"
-                          }`}
-                        >
-                          {recipe.unlocked ? "✅ 已解锁" : recipe.progressText}
-                        </span>
-                      </div>
-                      <div className="text-[10px] mt-1 leading-relaxed">
-                        {recipe.unlocked ? (
-                          <span className="text-[#8a4b08] font-semibold">
-                            🎁 {recipe.rewardLabel}
-                          </span>
-                        ) : (
-                          <span className="text-[#7c6a58]">💡 线索：{recipe.hint}</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : dnaTab === "passport" ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between bg-[#f8f3e6] rounded-2xl px-3 py-2 border border-dashed border-[#c7b392]">
-                  <div>
-                    <div className="text-xs font-extrabold text-[#2b1f16]">
-                      ✈️ 个人旅行护照印章册
-                    </div>
-                    <div className="text-[10px] font-mono text-[#6d5947] mt-0.5">
-                      点击任意邮戳 · 直接飞镜定位对应 3D 地标
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full bg-[#ffe44d] border border-[#2b1f16] text-[10px] font-mono font-extrabold">
-                    {trips.length} 枚
-                  </span>
-                </div>
-
-                {trips.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-[#7c6a58]">
-                    还没有收集到旅行印章，导入首张旅行照片即可盖章！
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-0.5 py-0.5">
-                    {[...trips]
-                      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
-                      .map((tr, idx) => {
-                        const trYear = extractYear(tr);
-                        const trArch = getArchetypeForYear(trYear);
-                        const bm = getBiomeDisplayMeta(tr.biome, trArch);
-                        const isSelected = selectedTripId === tr.id && photoOpen;
-                        const tilt = idx % 2 === 0 ? "-rotate-1" : "rotate-1";
-                        const stampTone =
-                          tr.biome === "mountain"
-                            ? "border-[#2563eb]/60 bg-[#eff6ff] text-[#1e3a8a]"
-                            : tr.biome === "heritage"
-                            ? "border-[#b45309]/60 bg-[#fffbeb] text-[#78350f]"
-                            : tr.biome === "city"
-                            ? "border-[#db2777]/60 bg-[#fdf2f8] text-[#831843]"
-                            : tr.biome === "forest"
-                            ? "border-[#15803d]/60 bg-[#f0fdf4] text-[#14532d]"
-                            : tr.biome === "coast"
-                            ? "border-[#0284c7]/60 bg-[#f0f9ff] text-[#0c4a6e]"
-                            : "border-[#7c3aed]/60 bg-[#f5f3ff] text-[#4c1d95]";
-                        return (
-                          <div key={tr.id} className="relative group">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                stopStoryTour();
-                                setSelectedYear(trYear);
-                                setSelectedBiome(tr.biome);
-                                setSelectedTripId(tr.id);
-                                setPhotoOpen(true);
-                                setDnaOpen(false);
-                                growSound.playShutter();
-                                showWhisper(`🛂 已从护照印章飞往「${tr.title}」(${tr.location})`, 3600);
-                              }}
-                              className={`w-full text-left rounded-2xl border-2 border-dashed p-2.5 transition hover:scale-[1.03] active:scale-[0.98] ${tilt} ${stampTone} ${
-                                isSelected ? "ring-2 ring-[#2b1f16] shadow-[0_2px_0_#2b1f16]" : ""
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-1 text-[10px] font-mono font-extrabold opacity-80">
-                                <span>{trYear}</span>
-                                <span>{bm.icon}</span>
-                              </div>
-                              <div className="text-xs font-extrabold truncate mt-1">
-                                {tr.title}
-                              </div>
-                              <div className="text-[10px] truncate opacity-75 mt-0.5">
-                                {tr.location}
-                              </div>
-                              <div className="text-[9px] font-mono uppercase tracking-wider opacity-65 mt-1 pt-1 border-t border-current/20">
-                                STAMP · {tr.date}
-                              </div>
-                            </button>
-                            {!IS_PUBLIC_MODE && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (confirmStampDeleteId === tr.id) {
-                                    handleDeleteTrip(tr.id);
-                                  } else {
-                                    setConfirmStampDeleteId(tr.id);
-                                    window.setTimeout(() => {
-                                      setConfirmStampDeleteId((prev) =>
-                                        prev === tr.id ? null : prev
-                                      );
-                                    }, 3500);
-                                  }
-                                }}
-                                className={`absolute -top-1.5 -right-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold border shadow-xs transition ${
-                                  confirmStampDeleteId === tr.id
-                                    ? "bg-rose-600 text-white border-rose-800 opacity-100"
-                                    : "bg-white/95 text-rose-600 border-rose-200 opacity-85 hover:opacity-100 hover:bg-rose-50"
-                                }`}
-                                title={
-                                  confirmStampDeleteId === tr.id
-                                    ? "再点一次确认删除"
-                                    : `删除「${tr.title}」`
-                                }
-                              >
-                                <Trash2 className="w-2.5 h-2.5" />
-                                {confirmStampDeleteId === tr.id && <span>确认?</span>}
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <>
-            {/* Dynamic Annual Personality Title & Diversity Star Rating */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-base shrink-0">{island.diversity.personalityIcon}</span>
-                  <span className="text-sm font-extrabold truncate">
-                    {island.diversity.personalityTitle}
-                  </span>
-                </div>
-                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16] shrink-0">
-                  多样性 {island.diversity.diversityScore}
-                </span>
-              </div>
-              <div className="text-[11px] text-[#6d5947] leading-snug">
-                {island.diversity.personalityTagline}
-              </div>
-              <div className="flex items-center justify-between pt-0.5">
-                <div className="flex items-center gap-0.5 text-amber-500">
-                  {[1, 2, 3, 4, 5].map((s) => (
-                    <Star
-                      key={s}
-                      className={`w-3.5 h-3.5 ${
-                        s <= island.diversity.starRating ? "fill-amber-400 text-[#2b1f16]" : "text-stone-300"
-                      }`}
-                    />
-                  ))}
-                  <span className="text-[11px] text-[#6d5947] font-medium ml-1.5">
-                    {island.diversity.uniqueAssetKinds} 类专属地标
-                  </span>
-                </div>
-                <span className="text-[10px] font-mono font-bold text-[#8a5a18] bg-[#fff5cc] px-2 py-0.5 rounded-full border border-[#e6be4c]">
-                  👨‍👩‍👧‍👦 岛民 {island.familyCount}/4
-                </span>
-              </div>
-            </div>
-
-            {/* 4-Act Island Era Evolution Strip */}
-            <div className="grid grid-cols-4 gap-1 bg-[#f8f3e6] rounded-2xl p-1.5 border border-[#dfd3bc]">
-              {(
-                [
-                  { stage: 1, icon: "🌱", label: "荒岛" },
-                  { stage: 2, icon: "🏕️", label: "营地" },
-                  { stage: 3, icon: "🚂", label: "小镇" },
-                  { stage: 4, icon: "👑", label: "王国" },
-                ] as const
-              ).map((item) => {
-                const reached = island.diversity.eraStage >= item.stage;
-                const current = island.diversity.eraStage === item.stage;
+            {/* Compact 6-Zone Level Overview */}
+            <div className="grid grid-cols-3 gap-1.5 bg-[#f8f3e6] rounded-2xl p-2 border border-[#dfd3bc]">
+              {BIOME_ORDER.map((b) => {
+                const lv = island.biomes[b].level;
+                const bm = getBiomeDisplayMeta(b, island.archetype);
                 return (
                   <div
-                    key={item.stage}
-                    className={`flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-extrabold transition ${
-                      current
-                        ? "bg-[#ffe44d] text-[#2b1f16] border border-[#2b1f16] shadow-[0_1.5px_0_#2b1f16]"
-                        : reached
-                        ? "bg-[#e7f7c8] text-[#2d4d0a] border border-[#a8d85c]"
-                        : "text-[#9c8c78]"
+                    key={b}
+                    className={`flex items-center justify-between px-2 py-1 rounded-xl border text-[10px] font-bold ${
+                      lv === 3
+                        ? "bg-[#fff9dc] border-[#2b1f16]/45 text-[#2b1f16]"
+                        : lv > 0
+                        ? "bg-white border-[#d8cbb4] text-[#2b1f16]"
+                        : "bg-white/60 border-dashed border-[#d8cbb4] text-[#9c8c78]"
                     }`}
                   >
-                    <span className="text-xs leading-none">{item.icon}</span>
-                    <span className="mt-0.5">{item.label}</span>
+                    <span className="inline-flex items-center gap-1 truncate">
+                      <span>{bm.icon}</span>
+                      <span className="truncate">{bm.short.slice(0, 2)}</span>
+                    </span>
+                    <span
+                      className={`font-mono font-black ml-1 ${
+                        lv === 3 ? "text-[#d9531e]" : lv > 0 ? "text-[#2d5a08]" : "text-[#9c8c78]"
+                      }`}
+                    >
+                      {lv === 3 ? "MAX" : `L${lv}`}
+                    </span>
                   </div>
                 );
               })}
             </div>
 
-            {/* 4-Dimension Travel DNA Bars */}
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2 bg-[#f8f3e6] rounded-2xl p-2.5 border border-[#dfd3bc]">
-              {(
-                [
-                  {
-                    key: "wilderness",
-                    label: "🏔️ 山野自然",
-                    val: island.diversity.dnaAxes.wilderness,
-                    text: "text-[#15803d]",
-                    bar: "from-[#84cc16] to-[#16a34a]",
-                  },
-                  {
-                    key: "story",
-                    label: "🎓 人文故事",
-                    val: island.diversity.dnaAxes.story,
-                    text: "text-[#b45309]",
-                    bar: "from-[#fbbf24] to-[#d97706]",
-                  },
-                  {
-                    key: "urban",
-                    label: "🌆 都市烟火",
-                    val: island.diversity.dnaAxes.urban,
-                    text: "text-[#e11d48]",
-                    bar: "from-[#fb7185] to-[#e11d48]",
-                  },
-                  {
-                    key: "voyage",
-                    label: "✨ 海风奇遇",
-                    val: island.diversity.dnaAxes.voyage,
-                    text: "text-[#0284c7]",
-                    bar: "from-[#38bdf8] to-[#6366f1]",
-                  },
-                ] as const
-              ).map((axis) => (
-                <div key={axis.key} className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span>{axis.label}</span>
-                    <span className={`font-mono ${axis.text}`}>{axis.val}%</span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-white border border-[#2b1f16]/25 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full bg-gradient-to-r ${axis.bar} transition-all duration-500`}
-                      style={{ width: `${axis.val}%` }}
-                    />
-                  </div>
+            {/* 2. Simple Travel Stamps List */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-0.5">
+                <span className="text-xs font-extrabold text-[#2b1f16]">
+                  🛂 旅行印章 ({fullYearTrips.length})
+                </span>
+                <span className="text-[10px] text-[#7c6a58]">点击定位 3D 地标</span>
+              </div>
+
+              {fullYearTrips.length === 0 ? (
+                <div className="py-5 text-center text-xs text-[#7c6a58]">
+                  还没有旅行印章
                 </div>
-              ))}
-            </div>
-
-            {/* 3D Scene Evolutions & 3-Stage Rail Transport Selector */}
-            <div className="space-y-2 bg-[#f8f3e6] rounded-2xl p-2.5 border border-[#dfd3bc]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#2b1f16]">
-                  🚂 环岛交通形态（随时代 & 都市 DNA 进化）
-                </span>
-                {trainTierOverride && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTrainTierOverride(null);
-                      growSound.playPop();
-                      showWhisper("✨ 已恢复按时代与都市 DNA 自动进化环岛交通", 2800);
-                    }}
-                    className="text-[10px] font-bold text-[#0c68cf] hover:underline shrink-0"
-                  >
-                    自动
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-3 gap-1">
-                {(
-                  [
-                    { id: "trolley", icon: "🚙", label: "小蓝车" },
-                    { id: "steam", icon: "🚂", label: "蒸汽火车" },
-                    { id: "express", icon: "🚄", label: "未来快车" },
-                  ] as const
-                ).map((t) => {
-                  const activeRail = trainTierOverride ?? island.diversity.trainTier;
-                  const isActive = activeRail === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => {
-                        setTrainTierOverride(t.id);
-                        growSound.playWhistle();
-                        showWhisper(`🚂 已切换环岛交通为「${t.icon} ${t.label}」！`, 2800);
-                      }}
-                      className={`flex items-center justify-center gap-1 py-1 rounded-xl text-[10px] font-extrabold border transition ${
-                        isActive
-                          ? "bg-[#ffe44d] text-[#2b1f16] border-[#2b1f16] shadow-[0_1.5px_0_#2b1f16]"
-                          : "bg-white text-[#6d5947] border-[#d8cbb4] hover:bg-[#fff9dc]"
-                      }`}
-                    >
-                      <span>{t.icon}</span>
-                      <span>{t.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-wrap gap-1 pt-0.5">
-                {[
-                  { on: island.diversity.hasWaterfallRainbow, icon: "🌈", label: "高地彩虹" },
-                  { on: island.diversity.hasFestiveBunting, icon: "🎏", label: "庆典彩旗" },
-                  { on: island.diversity.hasPaperPlanes, icon: "✈️", label: "纸飞机/许愿灯" },
-                  { on: island.diversity.hasPropellerPlane, icon: "🛩️", label: "螺旋桨飞机" },
-                  { on: island.diversity.hasMiniUfo, icon: "🛸", label: "终极小UFO" },
-                ].map((evo) => (
-                  <span
-                    key={evo.label}
-                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                      evo.on
-                        ? "bg-[#e7f7c8] text-[#224107] border-[#93c944]"
-                        : "bg-white/70 text-[#9c8c78] border-dashed border-[#cfc2ab]"
-                    }`}
-                  >
-                    <span>{evo.on ? evo.icon : "🔒"}</span>
-                    <span>{evo.label}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {/* Unlocked Travel Traits */}
-            <div className="space-y-1.5">
-              <div className="text-[11px] text-[#6d5947] font-bold">已点亮的旅行风貌标签</div>
-              <div className="flex flex-wrap gap-1.5">
-                {island.diversity.traitsUnlocked.length > 0 ? (
-                  island.diversity.traitsUnlocked.map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f4eedd] border border-[#2b1f16]/40 text-[11px] font-semibold text-[#2b1f16]"
-                    >
-                      <span>{TRAIT_META[t].icon}</span>
-                      <span>{TRAIT_META[t].label}</span>
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-[11px] text-[#8c7865]">导入任意一张旅行照片即可激活首个风貌</span>
-                )}
-              </div>
-            </div>
-
-            {/* Next Milestone Guidance */}
-            <div className="text-[11px] font-medium text-[#6b440a] bg-[#fff5cc] border border-[#e6be4c] rounded-xl px-2.5 py-2 leading-relaxed">
-              💡 {island.diversity.nextMilestoneHint}
-            </div>
-
-            {/* 8-World Live 3D Archetype Switcher */}
-            <div className="space-y-2 pt-1 border-t border-[#e5dac5]">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-[#2b1f16]">
-                  🗺️ 8 种 3D 岛屿世界（地形/山脉/码头/环境全不同）
-                </span>
-                {archetypeOverride && (
-                  <button
-                    onClick={() => handleSelectArchetype(null)}
-                    className="text-[10px] font-bold text-[#0c68cf] hover:underline"
-                  >
-                    按年份自动
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 max-h-[224px] overflow-y-auto pr-0.5">
-                {ARCHETYPE_ORDER.map((arch) => {
-                  const meta = ARCHETYPE_META[arch];
-                  const active = island.archetype === arch;
-                  return (
-                    <button
-                      key={arch}
-                      onClick={() => handleSelectArchetype(arch)}
-                      className={`text-left px-2.5 py-2 rounded-xl border-2 transition ${
-                        active
-                          ? "bg-[#9be632] text-[#2b1f16] border-[#2b1f16] shadow-[0_2px_0_#2b1f16]"
-                          : "bg-white hover:bg-[#f8f3e6] border-[#d8cbb4] text-[#2b1f16]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1 text-xs font-bold truncate">
-                        <span>{meta.icon}</span>
-                        <span className="truncate">{meta.name}</span>
+              ) : (
+                <div className="grid grid-cols-2 gap-2 max-h-[290px] overflow-y-auto pr-0.5 py-0.5">
+                  {fullYearTrips.map((tr) => {
+                    const bm = getBiomeDisplayMeta(tr.biome, island.archetype);
+                    const isSelected = selectedTripId === tr.id && photoOpen;
+                    const shortTitle = tr.title.includes("·")
+                      ? tr.title.split("·").pop()!.trim()
+                      : tr.title;
+                    return (
+                      <div key={tr.id} className="relative group">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopStoryTour();
+                            setSelectedBiome(tr.biome);
+                            setSelectedTripId(tr.id);
+                            setPhotoOpen(true);
+                            setDnaOpen(false);
+                            growSound.playShutter();
+                          }}
+                          className={`w-full text-left rounded-2xl border-2 border-dashed p-2 transition hover:bg-[#fff9dc] ${
+                            isSelected
+                              ? "bg-[#fff9dc] border-[#2b1f16] shadow-[0_2px_0_#2b1f16]"
+                              : "bg-[#faf6ec] border-[#cbbba0]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 text-[10px] font-mono font-bold text-[#7c6651]">
+                            <span>{tr.date}</span>
+                            <span>{bm.icon}</span>
+                          </div>
+                          <div className="text-xs font-extrabold text-[#2b1f16] truncate mt-0.5">
+                            {shortTitle}
+                          </div>
+                          <div className="text-[10px] text-[#7c6a58] truncate mt-0.5">
+                            {tr.location}
+                          </div>
+                        </button>
+                        {!IS_PUBLIC_MODE && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (confirmStampDeleteId === tr.id) {
+                                handleDeleteTrip(tr.id);
+                              } else {
+                                setConfirmStampDeleteId(tr.id);
+                                window.setTimeout(() => {
+                                  setConfirmStampDeleteId((prev) =>
+                                    prev === tr.id ? null : prev
+                                  );
+                                }, 3500);
+                              }
+                            }}
+                            className={`absolute -top-1.5 -right-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold border shadow-xs transition ${
+                              confirmStampDeleteId === tr.id
+                                ? "bg-rose-600 text-white border-rose-800 opacity-100"
+                                : "bg-white/95 text-rose-600 border-rose-200 opacity-85 hover:opacity-100 hover:bg-rose-50"
+                            }`}
+                            title={
+                              confirmStampDeleteId === tr.id
+                                ? "再点一次确认删除"
+                                : `删除「${tr.title}」`
+                            }
+                          >
+                            <Trash2 className="w-2.5 h-2.5" />
+                            {confirmStampDeleteId === tr.id && <span>确认?</span>}
+                          </button>
+                        )}
                       </div>
-                      <div
-                        className={`text-[10px] truncate mt-0.5 ${
-                          active ? "text-[#2b4d08]" : "text-[#7c6a58]"
-                        }`}
-                      >
-                        {meta.tagline}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-              </>
-            )}
           </div>
         )}
 
@@ -1795,13 +1488,24 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
                     ✨ 恭喜达成全岛满级大满贯！点击任意 3D 地标即可欣赏旅行原图~
                   </div>
                 )}
-                <div className="flex items-center justify-center gap-2 pt-0.5">
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
                   <button
                     type="button"
                     onClick={() => setCompletionCard(null)}
                     className="px-3 py-1.5 rounded-xl bg-[#9be632] hover:bg-[#8cd61e] border-2 border-[#2b1f16] shadow-[0_2px_0_#2b1f16] text-xs font-extrabold text-[#2b1f16] transition"
                   >
                     🏝️ 自由探索小岛
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompletionCard(null);
+                      setGalleryMode(true);
+                      growSound.playPop();
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#fffef7] hover:bg-[#fff9dc] border-2 border-[#2b1f16] shadow-[0_2px_0_#2b1f16] text-xs font-extrabold text-[#2b1f16] transition"
+                  >
+                    🖼️ 简洁画廊
                   </button>
                   <button
                     type="button"
@@ -1890,9 +1594,255 @@ export default function IslandWorkspace({ initialTrips }: IslandWorkspaceProps) 
           )
         )}
       </div>
+      )}
+
+      {/* 3b. Light, Translucent, Minimalist Gallery Mode (淡淡的半透明简洁画廊模式) */}
+      {galleryMode && introStage === "done" && (
+        <div className="fixed inset-0 z-30 flex flex-col bg-white/20 backdrop-blur-[4px] animate-in fade-in duration-200 pointer-events-auto">
+          {/* Minimalist Translucent Header */}
+          <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 pt-3.5 sm:pt-5 pb-2.5 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/65 backdrop-blur-md border border-white/80 shadow-[0_4px_18px_rgba(15,23,42,0.06)]">
+                <span className="text-xs sm:text-sm font-medium tracking-wide text-slate-800">
+                  {island.year} · 足迹画廊
+                </span>
+                <span className="text-slate-400 text-xs">·</span>
+                <span className="text-[11px] font-mono text-slate-600">
+                  {fullYearTrips.length} 站
+                </span>
+              </div>
+              {island.availableYears.length > 1 && (
+                <div className="hidden sm:flex items-center gap-1 px-1.5 py-1 rounded-full bg-white/55 backdrop-blur-md border border-white/75">
+                  {island.availableYears.map((ys) => (
+                    <button
+                      key={ys.year}
+                      type="button"
+                      onClick={() => handleSelectYear(ys.year)}
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono transition ${
+                        ys.year === island.year
+                          ? "bg-slate-900/80 text-white font-medium"
+                          : "text-slate-700 hover:bg-white/60"
+                      }`}
+                    >
+                      {ys.year}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setGalleryLightboxIdx(null);
+                setGalleryMode(false);
+                growSound.playPop();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/70 hover:bg-white/90 backdrop-blur-md border border-white/85 text-xs font-medium text-slate-800 shadow-[0_4px_18px_rgba(15,23,42,0.08)] transition shrink-0"
+              title="返回 3D 小岛探索 (Esc)"
+            >
+              <span>🏝️</span>
+              <span>返回小岛</span>
+            </button>
+          </div>
+
+          {/* Minimalist Translucent Photo Cards Grid */}
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-8 pt-1.5">
+            <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
+              {fullYearTrips.map((tr) => {
+                const pCount = tr.photos?.length || 0;
+                const activePIdx = Math.min(
+                  galleryPhotoIndexByTrip[tr.id] ?? 0,
+                  Math.max(0, pCount - 1)
+                );
+                const ph = tr.photos?.[activePIdx];
+                const flatIdx = flatGalleryPhotos.findIndex(
+                  (item) => item.trip.id === tr.id && item.photoIdx === activePIdx
+                );
+                return (
+                  <div
+                    key={tr.id}
+                    className="group rounded-2xl bg-white/60 hover:bg-white/75 backdrop-blur-md border border-white/80 shadow-[0_8px_28px_rgba(15,23,42,0.07)] p-2.5 flex flex-col gap-2 transition duration-200"
+                  >
+                    {ph && (
+                      <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-900/10">
+                        <img
+                          src={withBasePath(ph.url)}
+                          alt={tr.title}
+                          decoding="async"
+                          className="w-full h-full object-cover cursor-zoom-in transition duration-300 group-hover:scale-[1.015]"
+                          onClick={() => {
+                            if (flatIdx >= 0) setGalleryLightboxIdx(flatIdx);
+                          }}
+                        />
+
+                        {/* Subtle @啃泥 Watermark */}
+                        <div
+                          className="pointer-events-none select-none absolute bottom-2 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-2 py-[1.5px] rounded-full bg-black/35 border border-white/20 text-white/90"
+                          style={{
+                            fontFamily:
+                              '"PingFang SC", "SF Pro Display", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',
+                          }}
+                        >
+                          <span className="w-1.5 h-[0.75px] bg-white/50 rounded-full" />
+                          <span className="inline-flex items-baseline text-[10px] font-normal tracking-[0.18em] pl-[0.18em] whitespace-nowrap">
+                            <span className="text-[9px] font-light opacity-85 tracking-normal mr-[1px]">@</span>
+                            <span>啃泥</span>
+                          </span>
+                          <span className="w-1.5 h-[0.75px] bg-white/50 rounded-full" />
+                        </div>
+
+                        {pCount > 1 && (
+                          <div className="absolute bottom-2 right-2 flex items-center gap-0.5 bg-black/40 backdrop-blur-xs px-1.5 py-0.5 rounded-full border border-white/20">
+                            {tr.photos.map((pItem, idx) => (
+                              <button
+                                key={pItem.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setGalleryPhotoIndexByTrip((prev) => ({
+                                    ...prev,
+                                    [tr.id]: idx,
+                                  }));
+                                }}
+                                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono transition ${
+                                  idx === activePIdx
+                                    ? "bg-white/30 text-white font-medium"
+                                    : "text-white/70 hover:text-white"
+                                }`}
+                              >
+                                0{idx + 1}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="px-1 pb-0.5 flex flex-col gap-0.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h3 className="text-[13px] font-medium text-slate-800 truncate">
+                          {tr.title}
+                        </h3>
+                        <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                          {tr.date}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600/90">
+                        <span className="truncate">{tr.location}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGalleryLightboxIdx(null);
+                            setGalleryMode(false);
+                            setSelectedBiome(tr.biome);
+                            setSelectedTripId(tr.id);
+                            setPhotoOpen(true);
+                            growSound.playShutter();
+                          }}
+                          className="text-slate-600 hover:text-slate-900 font-medium shrink-0 transition"
+                          title="飞往小岛对应 3D 地标"
+                        >
+                          3D 定位 ↗
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Minimalist Translucent Fullscreen Lightbox */}
+          {galleryLightboxIdx !== null && flatGalleryPhotos[galleryLightboxIdx] && (() => {
+            const cur = flatGalleryPhotos[galleryLightboxIdx];
+            return (
+              <div
+                className="fixed inset-0 z-50 bg-slate-950/68 backdrop-blur-md flex flex-col items-center justify-center p-4"
+                onClick={() => setGalleryLightboxIdx(null)}
+              >
+                <button
+                  type="button"
+                  onClick={() => setGalleryLightboxIdx(null)}
+                  className="absolute top-4 right-4 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition"
+                  title="关闭大图 (Esc)"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+
+                {flatGalleryPhotos.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setGalleryLightboxIdx(
+                          (galleryLightboxIdx - 1 + flatGalleryPhotos.length) %
+                            flatGalleryPhotos.length
+                        );
+                      }}
+                      className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition"
+                      title="上一张"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setGalleryLightboxIdx(
+                          (galleryLightboxIdx + 1) % flatGalleryPhotos.length
+                        );
+                      }}
+                      className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition"
+                      title="下一张"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
+
+                <div
+                  className="relative inline-flex flex-col items-center max-w-full max-h-[86vh]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="relative inline-flex items-center justify-center max-w-full max-h-[78vh]">
+                    <img
+                      src={withBasePath(cur.photo.url)}
+                      alt={cur.trip.title}
+                      className="max-w-full max-h-[78vh] object-contain rounded-xl shadow-2xl"
+                    />
+                    <div
+                      className="pointer-events-none select-none absolute bottom-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-black/42 border border-white/25 text-white/95"
+                      style={{
+                        fontFamily:
+                          '"PingFang SC", "SF Pro Display", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif',
+                      }}
+                    >
+                      <span className="w-2.5 h-[1px] bg-white/60 rounded-full" />
+                      <span className="inline-flex items-baseline text-xs font-normal tracking-[0.22em] pl-[0.22em] whitespace-nowrap">
+                        <span className="text-[11px] font-light opacity-85 tracking-normal mr-[2px]">@</span>
+                        <span>啃泥</span>
+                      </span>
+                      <span className="w-2.5 h-[1px] bg-white/60 rounded-full" />
+                    </div>
+                  </div>
+                  <div className="mt-3 px-4 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-white/90 text-xs flex items-center gap-2 max-w-[90vw]">
+                    <span className="font-medium truncate">{cur.trip.title}</span>
+                    <span className="opacity-50">·</span>
+                    <span className="opacity-80 truncate">{cur.trip.location}</span>
+                    <span className="opacity-50">·</span>
+                    <span className="font-mono opacity-80 shrink-0">{cur.trip.date}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
 
       {/* 4. Responsive Crisp Photo Card (Desktop: top-right floating | Mobile: clean bottom-3 drawer since cluttered bottom biome dock is gone!) */}
-      {photoOpen && selectedBiome && (
+      {!galleryMode && photoOpen && selectedBiome && (
         <div className="fixed inset-x-2.5 bottom-3 sm:bottom-4 md:inset-x-auto md:bottom-auto md:right-4 md:top-16 z-30 pointer-events-auto animate-in fade-in duration-150">
           <TripPhotoPanel
             biome={selectedBiome}
